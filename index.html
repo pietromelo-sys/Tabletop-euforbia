@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kroniq VTT — Tabletop</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0d0f14; color: #e5e7eb; font-family: system-ui, -apple-system, sans-serif; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: #14171f; }
+    ::-webkit-scrollbar-thumb { background: #2e3446; border-radius: 3px; }
+    .glass-panel { background: rgba(19, 22, 30, 0.94); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.09); }
+    .sq-btn { width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; border-radius: 9px; background: #262a34; border: 1px solid #383e4d; color: #d1d5db; transition: all 0.14s; cursor: pointer; }
+    .sq-btn:hover { background: #343a48; color: #ffffff; }
+    .sq-btn.active { background: #4b5563; border-color: #9ca3af; color: #ffffff; box-shadow: 0 0 0 1px rgba(255,255,255,0.22); }
+    .pill-btn { background: #262a34; border: 1px solid #383e4d; color: #d1d5db; transition: all 0.14s; cursor: pointer; }
+    .pill-btn:hover { background: #343a48; color: #ffffff; }
+    .pill-btn.active { background: #4b5563; border-color: #9ca3af; color: #ffffff; }
+    .drop-hover { outline: 1px solid #2310c8; background: rgba(35, 16, 200, 0.14); }
+    input[type="text"], input[type="number"], textarea, select { user-select: text; }
+  </style>
+</head>
+<body>
+
+  <!-- VIEWPORT PRINCIPAL 2D / 3D -->
+  <div id="viewport-container" class="relative w-full h-full">
+    <canvas id="vtt-canvas" class="block w-full h-full"></canvas>
+    <canvas id="draw-canvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+  </div>
+
+  <!-- TOPO CENTRAL: BOTÕES QUADRADO-CINZAS DE AÇÃO + GERENCIAMENTO (CENAS, TOKENS, CONSTRUIR, NOTAS) -->
+  <div id="top-bar" class="fixed top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl glass-panel shadow-2xl">
+    <!-- Ferramentas de Mapa -->
+    <button id="tool-select" class="sq-btn active" title="Mover / Selecionar (V)"><i data-lucide="mouse-pointer-2" class="w-4 h-4"></i></button>
+    <button id="tool-draw" class="sq-btn" title="Desenhar (D)"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+    <button id="tool-ruler" class="sq-btn" title="Régua (M)"><i data-lucide="ruler" class="w-4 h-4"></i></button>
+    <button id="btn-toggle-view" class="sq-btn" title="Alternar 3D / 2D Top-Down"><i data-lucide="box" class="w-4 h-4"></i></button>
+    <button id="btn-export-2d" class="sq-btn" title="Exportar PNG 2D"><i data-lucide="camera" class="w-4 h-4"></i></button>
+
+    <div class="w-px h-6 bg-gray-700 mx-0.5"></div>
+
+    <!-- Janelas de Campanha -->
+    <button data-modal="scenes" class="modal-trigger sq-btn" title="Cenas & Sessões"><i data-lucide="map" class="w-4 h-4"></i></button>
+    <button data-modal="tokens" class="modal-trigger sq-btn" title="Tokens & Pastas"><i data-lucide="users" class="w-4 h-4"></i></button>
+    <button data-modal="build" class="modal-trigger sq-btn" title="Construção (Paredes & Móveis)"><i data-lucide="hammer" class="w-4 h-4"></i></button>
+    <button data-modal="notes" class="modal-trigger sq-btn" title="Anotações"><i data-lucide="notebook-pen" class="w-4 h-4"></i></button>
+
+    <div class="w-px h-6 bg-gray-700 mx-0.5"></div>
+
+    <!-- Apresentação -->
+    <button id="btn-open-player-tab" class="sq-btn !bg-[#2310c8] !border-[#3c28eb] !text-white hover:!bg-[#2e18eb]" title="Abrir Tela de Apresentação">
+      <i data-lucide="monitor-play" class="w-4 h-4"></i>
+    </button>
+  </div>
+
+  <!-- SUB-BARRA DE DESENHO -->
+  <div id="draw-subbar" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3 py-1.5 rounded-lg glass-panel text-xs">
+    <input type="color" id="draw-color" value="#ef4444" class="w-6 h-6 rounded bg-transparent border-0 cursor-pointer" />
+    <input type="range" id="draw-size" min="2" max="16" value="4" class="w-20 accent-gray-400" />
+    <button id="btn-clear-draw" class="pill-btn px-2 py-1 rounded text-xs">Limpar</button>
+  </div>
+
+  <!-- RÉGUA READOUT -->
+  <div id="ruler-readout" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-full glass-panel text-xs font-semibold text-amber-300 shadow-lg">
+    0.0m
+  </div>
+
+  <!-- LADO DIREITO: BOTÕES QUADRADOS DE AMBIENTE & TELA (HORÁRIO, CLIMA, VISÃO APRESENTAÇÃO) -->
+  <div id="right-env-bar" class="fixed right-3 top-1/2 -translate-y-1/2 z-30 flex flex-col gap-1.5 p-1.5 rounded-xl glass-panel shadow-2xl">
+    <button data-env="time" class="env-trigger sq-btn" title="Horário / Iluminação">
+      <i data-lucide="sun" class="w-4 h-4 text-amber-300"></i>
+    </button>
+    <button data-env="weather" class="env-trigger sq-btn" title="Clima">
+      <i data-lucide="cloud-rain" class="w-4 h-4 text-sky-300"></i>
+    </button>
+    <button data-env="screen" class="env-trigger sq-btn" title="Visão da Tela de Apresentação">
+      <i data-lucide="tv" class="w-4 h-4 text-emerald-400"></i>
+    </button>
+  </div>
+
+  <!-- POPOVER / TABELA DE HORÁRIO (4 HORÁRIOS ARRASTÁVEIS) -->
+  <div id="popover-time" class="hidden fixed right-16 top-1/2 -translate-y-1/2 z-40 w-64 p-3 rounded-xl glass-panel shadow-2xl space-y-2.5">
+    <div class="flex items-center justify-between border-b border-gray-800 pb-1.5">
+      <span class="text-xs font-semibold text-white">Horário (4 opções)</span>
+      <button class="close-env text-gray-400 hover:text-white text-xs">✕</button>
+    </div>
+    <div id="time-grid" class="grid grid-cols-2 gap-1.5">
+      <div draggable="true" data-time="day" class="time-card pill-btn p-2 rounded-lg text-xs flex items-center gap-1.5 cursor-grab" data-slot="0">
+        <i data-lucide="sun" class="w-3.5 h-3.5 text-yellow-400"></i><span>Dia</span>
+      </div>
+      <div draggable="true" data-time="afternoon" class="time-card pill-btn p-2 rounded-lg text-xs flex items-center gap-1.5 cursor-grab" data-slot="1">
+        <i data-lucide="cloud-sun" class="w-3.5 h-3.5 text-amber-400"></i><span>Tarde</span>
+      </div>
+      <div draggable="true" data-time="sunset" class="time-card pill-btn p-2 rounded-lg text-xs flex items-center gap-1.5 cursor-grab" data-slot="2">
+        <i data-lucide="sunset" class="w-3.5 h-3.5 text-orange-500"></i><span>Final da Tarde</span>
+      </div>
+      <div draggable="true" data-time="night" class="time-card pill-btn p-2 rounded-lg text-xs flex items-center gap-1.5 cursor-grab" data-slot="3">
+        <i data-lucide="moon" class="w-3.5 h-3.5 text-indigo-400"></i><span>Noite</span>
+      </div>
+    </div>
+    <div class="flex items-center justify-between text-[11px] text-gray-400 pt-1">
+      <span>Luzes internas</span>
+      <input type="checkbox" id="toggle-point-lights" checked class="accent-[#2310c8]" />
+    </div>
+  </div>
+
+  <!-- POPOVER / TABELA DE CLIMA (ARRASTÁVEL) -->
+  <div id="popover-weather" class="hidden fixed right-16 top-1/2 -translate-y-1/2 z-40 w-64 p-3 rounded-xl glass-panel shadow-2xl space-y-2.5">
+    <div class="flex items-center justify-between border-b border-gray-800 pb-1.5">
+      <span class="text-xs font-semibold text-white">Clima</span>
+      <button class="close-env text-gray-400 hover:text-white text-xs">✕</button>
+    </div>
+    <div id="weather-grid" class="grid grid-cols-2 gap-1.5">
+      <div draggable="true" data-weather="clear" class="weather-card pill-btn p-2 rounded-lg text-xs flex items-center gap-1.5 cursor-grab">
+        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-gray-300"></i><span>Neutro</span>
+      </div>
+      <div draggable="true" data-weather="cold" class="weather-card pill-btn p-2 rounded-lg text-xs flex items-center gap-1.5 cursor-grab">
+        <i data-lucide="snowflake" class="w-3.5 h-3.5 text-cyan-300"></i><span>Frio</span>
+      </div>
+      <div draggable="true" data-weather="hot" class="weather-card pill-btn p-2 rounded-lg text-xs flex items-center gap-1.5 cursor-grab">
+        <i data-lucide="flame" class="w-3.5 h-3.5 text-orange-400"></i><span>Quente</span>
+      </div>
+      <div draggable="true" data-weather="rain" class="weather-card pill-btn p-2 rounded-lg text-xs flex items-center gap-1.5 cursor-grab">
+        <i data-lucide="cloud-rain" class="w-3.5 h-3.5 text-blue-400"></i><span>Chuva/Névoa</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- POPOVER DE VISÃO DA TELA DE APRESENTAÇÃO -->
+  <div id="popover-screen" class="hidden fixed right-16 top-1/2 -translate-y-1/2 z-40 w-64 p-3 rounded-xl glass-panel shadow-2xl space-y-2.5">
+    <div class="flex items-center justify-between border-b border-gray-800 pb-1.5">
+      <span class="text-xs font-semibold text-white">Visão na Apresentação</span>
+      <button class="close-env text-gray-400 hover:text-white text-xs">✕</button>
+    </div>
+    <div class="flex items-center justify-between text-xs">
+      <span class="text-gray-400">Mostrar moldura</span>
+      <input type="checkbox" id="show-player-frame" checked class="accent-emerald-500" />
+    </div>
+    <div class="flex items-center justify-between text-xs">
+      <span class="text-gray-400">Zoom</span>
+      <input type="range" id="player-zoom" min="5" max="40" value="16" class="w-28 accent-emerald-500" />
+    </div>
+    <div class="grid grid-cols-3 gap-1 w-24 mx-auto">
+      <div></div>
+      <button data-pan="0,-2" class="pan-tv-btn pill-btn p-1 rounded flex justify-center"><i data-lucide="chevron-up" class="w-3.5 h-3.5"></i></button>
+      <div></div>
+      <button data-pan="-2,0" class="pan-tv-btn pill-btn p-1 rounded flex justify-center"><i data-lucide="chevron-left" class="w-3.5 h-3.5"></i></button>
+      <button id="btn-sync-tv-cam" class="pill-btn p-1 rounded flex justify-center text-emerald-400" title="Centralizar na visão do Mestre"><i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i></button>
+      <button data-pan="2,0" class="pan-tv-btn pill-btn p-1 rounded flex justify-center"><i data-lucide="chevron-right" class="w-3.5 h-3.5"></i></button>
+      <div></div>
+      <button data-pan="0,2" class="pan-tv-btn pill-btn p-1 rounded flex justify-center"><i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button>
+      <div></div>
+    </div>
+    <button id="btn-push-view" class="w-full pill-btn py-1.5 rounded-lg text-xs font-medium text-emerald-300">
+      Enviar Minha Visão para Apresentação
+    </button>
+  </div>
+
+  <!-- JANELA MODAL: CENAS & SESSÕES -->
+  <div id="modal-scenes" class="modal-window hidden fixed top-16 left-1/2 -translate-x-1/2 z-40 w-80 max-h-[75vh] overflow-y-auto p-3.5 rounded-xl glass-panel shadow-2xl space-y-3">
+    <div class="flex items-center justify-between border-b border-gray-800 pb-2">
+      <span class="text-xs font-bold uppercase tracking-wider text-white">Cenas & Sessões</span>
+      <button class="close-modal text-gray-400 hover:text-white text-xs">✕</button>
+    </div>
+    <div class="flex items-center justify-between gap-2">
+      <select id="session-select" class="flex-1 bg-[#0e1118] border border-gray-700 rounded px-2 py-1 text-xs text-white"></select>
+      <button id="btn-add-session" class="pill-btn px-2 py-1 rounded text-[11px]">+ Sessão</button>
+    </div>
+    <div class="flex items-center justify-between">
+      <span class="text-xs text-gray-400">Mapas</span>
+      <button id="btn-new-scene" class="pill-btn px-2 py-1 rounded text-[11px]">+ Novo Mapa</button>
+    </div>
+    <div id="scene-list" class="space-y-1"></div>
+    <div class="border-t border-gray-800 pt-2.5 space-y-2 text-xs">
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-[10px] text-gray-400">Largura (m)</label>
+          <input type="number" id="floor-width" value="24" min="2" max="300" step="any" class="w-full bg-[#0e1118] border border-gray-700 rounded px-2 py-1 text-white" />
+        </div>
+        <div>
+          <label class="text-[10px] text-gray-400">Profundidade (m)</label>
+          <input type="number" id="floor-depth" value="24" min="2" max="300" step="any" class="w-full bg-[#0e1118] border border-gray-700 rounded px-2 py-1 text-white" />
+        </div>
+      </div>
+      <select id="floor-texture-select" class="w-full bg-[#0e1118] border border-gray-700 rounded px-2 py-1 text-xs text-white">
+        <option value="wood">Madeira</option>
+        <option value="stone">Pedra</option>
+        <option value="grass">Grama</option>
+        <option value="tile">Piso</option>
+      </select>
+      <input type="file" id="upload-map-img" accept="image/*" class="w-full text-[11px] text-gray-400 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:bg-gray-700 file:text-white cursor-pointer" />
+    </div>
+  </div>
+
+  <!-- JANELA MODAL: TOKENS & PASTAS -->
+  <div id="modal-tokens" class="modal-window hidden fixed top-16 left-1/2 -translate-x-1/2 z-40 w-80 max-h-[75vh] overflow-y-auto p-3.5 rounded-xl glass-panel shadow-2xl space-y-3">
+    <div class="flex items-center justify-between border-b border-gray-800 pb-2">
+      <span class="text-xs font-bold uppercase tracking-wider text-white">Tokens</span>
+      <button class="close-modal text-gray-400 hover:text-white text-xs">✕</button>
+    </div>
+    <div class="flex items-center gap-2">
+      <input type="text" id="token-search" placeholder="Buscar token..." class="flex-1 min-w-0 bg-[#0e1118] border border-gray-700 rounded px-2 py-1 text-xs text-white" />
+      <button id="btn-new-folder" class="pill-btn px-2 py-1 rounded text-[11px] whitespace-nowrap">+ Pasta</button>
+    </div>
+    <div class="bg-[#161a24] rounded-lg border border-gray-800">
+      <button id="btn-toggle-token-form" class="w-full flex items-center justify-between px-2.5 py-1.5 text-xs text-gray-200">
+        <span>+ Novo token</span>
+        <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-gray-500"></i>
+      </button>
+      <div id="token-form" class="hidden p-2 pt-0 space-y-2">
+        <select id="new-token-folder" class="w-full bg-[#0e1118] border border-gray-700 rounded px-2 py-1 text-xs text-white"></select>
+        <input type="text" id="new-token-name" placeholder="Nome do token" class="w-full bg-[#0e1118] border border-gray-700 rounded px-2 py-1 text-xs text-white" />
+        <div class="flex items-center gap-2">
+          <input type="color" id="new-token-color" value="#3b82f6" class="w-6 h-6 rounded bg-transparent border-0 cursor-pointer" />
+          <select id="new-token-size" class="bg-[#0e1118] border border-gray-700 rounded px-2 py-1 text-xs text-white flex-1">
+            <option value="1">1x1</option>
+            <option value="2">2x2</option>
+            <option value="3">3x3</option>
+          </select>
+        </div>
+        <input type="file" id="new-token-img" accept="image/*" class="w-full text-[11px] text-gray-400 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:bg-gray-700 file:text-white cursor-pointer" />
+        <button id="btn-create-token" class="w-full bg-[#2310c8] hover:bg-[#2d17eb] text-white py-1.5 rounded text-xs font-medium">Criar Token</button>
+      </div>
+    </div>
+    <div id="token-folder-list" class="space-y-1.5"></div>
+    <p class="text-[10px] text-gray-500 text-center">Arraste um token para outra pasta para movê-lo.</p>
+  </div>
+
+  <!-- JANELA MODAL: CONSTRUÇÃO -->
+  <div id="modal-build" class="modal-window hidden fixed top-16 left-1/2 -translate-x-1/2 z-40 w-80 max-h-[75vh] overflow-y-auto p-3.5 rounded-xl glass-panel shadow-2xl space-y-3">
+    <div class="flex items-center justify-between border-b border-gray-800 pb-2">
+      <span class="text-xs font-bold uppercase tracking-wider text-white">Construir</span>
+      <button class="close-modal text-gray-400 hover:text-white text-xs">✕</button>
+    </div>
+    <select id="wall-texture-select" class="w-full bg-[#0e1118] border border-gray-700 rounded px-2 py-1.5 text-xs text-white">
+      <option value="brick">Textura: Tijolo</option>
+      <option value="wood_wall">Textura: Madeira</option>
+      <option value="concrete">Textura: Concreto</option>
+      <option value="wallpaper">Textura: Papel de Parede</option>
+    </select>
+    <div class="grid grid-cols-2 gap-1.5">
+      <button data-build="wall" class="build-item-btn pill-btn py-1.5 px-2 rounded-lg text-xs text-left">Parede</button>
+      <button data-build="door" class="build-item-btn pill-btn py-1.5 px-2 rounded-lg text-xs text-left">Porta</button>
+      <button data-build="light" class="build-item-btn pill-btn py-1.5 px-2 rounded-lg text-xs text-left">Ponto de Luz</button>
+    </div>
+    <div id="light-settings" class="bg-[#161a24] border border-gray-800 rounded-lg p-2 space-y-1.5 text-[11px] text-gray-400">
+      <div class="flex items-center justify-between">
+        <span class="text-gray-300">Ponto de luz</span>
+        <input type="color" id="light-color" value="#ffb347" class="w-6 h-6 rounded bg-transparent border-0 cursor-pointer" />
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="w-14">Alcance</span>
+        <input type="range" id="light-radius" min="2" max="24" step="0.5" value="8" class="flex-1 accent-gray-400" />
+        <span id="light-radius-val" class="w-6 text-right">8</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="w-14">Força</span>
+        <input type="range" id="light-power" min="0.2" max="3" step="0.1" value="1" class="flex-1 accent-gray-400" />
+        <span id="light-power-val" class="w-6 text-right">1</span>
+      </div>
+      <p class="text-[10px] text-gray-500 leading-snug">Escolha "Ponto de Luz" e clique no mapa para colocar. Clique numa luz já colocada para ajustá-la.</p>
+    </div>
+    <div class="flex gap-1">
+      <button data-room="sala" class="room-filter-btn pill-btn active flex-1 py-1 rounded text-[11px]">Sala</button>
+      <button data-room="cozinha" class="room-filter-btn pill-btn flex-1 py-1 rounded text-[11px]">Cozinha</button>
+      <button data-room="quarto" class="room-filter-btn pill-btn flex-1 py-1 rounded text-[11px]">Quarto</button>
+    </div>
+    <div id="room-sala" class="room-catalog grid grid-cols-2 gap-1.5">
+      <button data-build="sofa" class="build-item-btn pill-btn py-1.5 px-2 rounded-lg text-xs text-left">Sofá</button>
+      <button data-build="tv" class="build-item-btn pill-btn py-1.5 px-2 rounded-lg text-xs text-left">Televisão</button>
+      <button data-build="painting" class="build-item-btn pill-btn py-1.5 px-2 rounded-lg text-xs text-left">Quadro</button>
+      <button data-build="coffee_table" class="build-item-btn pill-btn py-1.5 px-2 rounded-lg text-xs text-left">Mesa Centro</button>
+    </div>
+    <div id="room-cozinha" class="room-catalog hidden grid grid-cols-2 gap-1.5">
+      <button data-build="dining_table" class="build-item-btn pill-btn py-1.5 px-2 rounded-lg text-xs text-left">Mesa Jantar</button>
+      <button data-build="counter" class="build-item-btn pill-btn py-1.5 px-2 rounded-lg text-xs text-left">Balcão</button>
+      <button data-build="fridge" class="build-item-btn pill-btn py-1.5 px-2 rounded-lg text-xs text-left">Geladeira</button>
+      <button data-build="stove" class="build-item-btn pill-btn py-1.5 px-2 rounded-lg text-xs text-left">Fogão</button>
+    </div>
+    <div id="room-quarto" class="room-catalog hidden grid grid-cols-2 gap-1.5">
+      <button data-build="bed" class="build-item-btn pill-btn py-1.5 px-2 rounded-lg text-xs text-left">Cama</button>
+      <button data-build="wardrobe" class="build-item-btn pill-btn py-1.5 px-2 rounded-lg text-xs text-left">Guarda-Roupa</button>
+      <button data-build="desk" class="build-item-btn pill-btn py-1.5 px-2 rounded-lg text-xs text-left">Escrivaninha</button>
+      <button data-build="lamp" class="build-item-btn pill-btn py-1.5 px-2 rounded-lg text-xs text-left">Abajur</button>
+    </div>
+    <button id="btn-cancel-build" class="w-full pill-btn py-1 rounded text-xs">Cancelar (Esc)</button>
+  </div>
+
+  <!-- JANELA MODAL: NOTAS -->
+  <div id="modal-notes" class="modal-window hidden fixed top-16 left-1/2 -translate-x-1/2 z-40 w-80 p-3.5 rounded-xl glass-panel shadow-2xl space-y-2">
+    <div class="flex items-center justify-between border-b border-gray-800 pb-2">
+      <span class="text-xs font-bold uppercase tracking-wider text-white">Notas</span>
+      <button class="close-modal text-gray-400 hover:text-white text-xs">✕</button>
+    </div>
+    <textarea id="gm-notes-area" rows="10" class="w-full bg-[#0e1118] border border-gray-700 rounded-lg p-2 text-xs text-gray-200 focus:outline-none"></textarea>
+  </div>
+
+  <!-- BADGE DISCRETO APENAS NA TELA DE APRESENTAÇÃO -->
+  <div id="player-hud" class="hidden fixed bottom-3 right-3 z-30 glass-panel px-2.5 py-1 rounded-lg text-[11px] text-gray-400">
+    Apresentação
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+    import { getDatabase, ref, set, onValue } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
+
+    lucide.createIcons();
+
+    const isPlayerMode = new URLSearchParams(window.location.search).get('mode') === 'player';
+    if (isPlayerMode) {
+      document.getElementById('top-bar').classList.add('hidden');
+      document.getElementById('right-env-bar').classList.add('hidden');
+      document.querySelectorAll('.modal-window').forEach(m => m.classList.add('hidden'));
+      document.getElementById('player-hud').classList.remove('hidden');
+    }
+
+    const channel = new BroadcastChannel('kroniq_vtt_sync');
+
+    const firebaseApp = initializeApp({
+      databaseURL: 'https://tabletop-euforbia-default-rtdb.firebaseio.com/'
+    });
+    const db = getDatabase(firebaseApp);
+    const vttRef = ref(db, 'kroniq_vtt/mesa_principal');
+
+    const defaultState = {
+      sessions: [{ id: 'sess-1', name: 'Sessão 01' }],
+      currentSessionId: 'sess-1',
+      scenes: [{
+        id: 'scene-1',
+        sessionId: 'sess-1',
+        name: 'Mapa 01',
+        floorWidth: 24,
+        floorDepth: 24,
+        floorTexture: 'wood',
+        customMapDataUrl: null,
+        lighting: 'night',
+        weather: 'clear',
+        pointLightsOn: true,
+        notes: '',
+        entities: [],
+        strokes: []
+      }],
+      currentSceneId: 'scene-1',
+      folders: [
+        { id: 'f-players', name: 'Jogadores' },
+        { id: 'f-npcs', name: 'NPCs' }
+      ],
+      activeFolderId: 'f-players',
+      tokenLibrary: [],
+      playerView: { x: 0, z: 0, zoom: 16, is2D: false }
+    };
+
+    let state = JSON.parse(localStorage.getItem('kroniq_vtt_v2')) || defaultState;
+
+    function normalizeState(raw) {
+      const merged = Object.assign({}, defaultState, raw || {});
+      merged.sessions = Array.isArray(merged.sessions) && merged.sessions.length ? merged.sessions : defaultState.sessions;
+      merged.scenes = Array.isArray(merged.scenes) && merged.scenes.length ? merged.scenes.map(sc => Object.assign({}, defaultState.scenes[0], sc, {
+        entities: Array.isArray(sc.entities) ? sc.entities : [],
+        strokes: Array.isArray(sc.strokes) ? sc.strokes : []
+      })) : defaultState.scenes;
+      merged.folders = Array.isArray(merged.folders) && merged.folders.length ? merged.folders : defaultState.folders;
+      merged.tokenLibrary = Array.isArray(merged.tokenLibrary) ? merged.tokenLibrary : [];
+      merged.playerView = Object.assign({}, defaultState.playerView, merged.playerView || {});
+      return merged;
+    }
+
+    function saveState(broadcast = true) {
+      if (isPlayerMode) return;
+      try { localStorage.setItem('kroniq_vtt_v2', JSON.stringify(state)); } catch (e) { if (!window.__quotaWarned) { window.__quotaWarned = true; alert('Armazenamento do navegador cheio: as últimas alterações não serão salvas. Use imagens menores ou remova mapas antigos.'); } }
+      if (broadcast) {
+        channel.postMessage({ type: 'SYNC_STATE', state });
+        set(vttRef, state).catch(err => console.error('Erro ao salvar no Firebase:', err));
+      }
+    }
+
+    function getCurrentScene() {
+      return state.scenes.find(s => s.id === state.currentSceneId) || state.scenes[0];
+    }
+
+    const textureCache = {};
+    function getProceduralTexture(type) {
+      if (textureCache[type]) return textureCache[type];
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+
+      if (type === 'wood' || type === 'wood_wall') {
+        ctx.fillStyle = type === 'wood' ? '#3b2618' : '#4a2f1d';
+        ctx.fillRect(0, 0, 256, 256);
+        ctx.strokeStyle = '#24150c'; ctx.lineWidth = 3;
+        for (let i = 0; i < 256; i += 32) { ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke(); }
+      } else if (type === 'brick') {
+        ctx.fillStyle = '#472420'; ctx.fillRect(0, 0, 256, 256);
+        ctx.fillStyle = '#291715';
+        for (let y = 0; y < 256; y += 32) {
+          ctx.fillRect(0, y, 256, 4);
+          const off = (y / 32) % 2 === 0 ? 0 : 32;
+          for (let x = off; x < 256; x += 64) ctx.fillRect(x, y, 4, 32);
+        }
+      } else if (type === 'stone') {
+        ctx.fillStyle = '#373b44'; ctx.fillRect(0, 0, 256, 256);
+        ctx.strokeStyle = '#1f2229'; ctx.lineWidth = 4;
+        for (let y = 0; y < 256; y += 64) for (let x = 0; x < 256; x += 64) ctx.strokeRect(x + 2, y + 2, 60, 60);
+      } else if (type === 'grass') {
+        ctx.fillStyle = '#192b1d'; ctx.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 350; i++) { ctx.fillStyle = i % 2 ? '#223b27' : '#122115'; ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 6); }
+      } else if (type === 'concrete') {
+        ctx.fillStyle = '#525866'; ctx.fillRect(0, 0, 256, 256);
+      } else if (type === 'wallpaper') {
+        ctx.fillStyle = '#2b3530'; ctx.fillRect(0, 0, 256, 256);
+        ctx.fillStyle = '#384740';
+        for (let x = 16; x < 256; x += 32) ctx.fillRect(x, 0, 6, 256);
+      } else {
+        ctx.fillStyle = '#1e222d'; ctx.fillRect(0, 0, 256, 256);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(6, 6);
+      textureCache[type] = tex;
+      return tex;
+    }
+
+    const canvas = document.getElementById('vtt-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene3D = new THREE.Scene();
+    scene3D.background = new THREE.Color('#0b0d12');
+    scene3D.fog = new THREE.FogExp2('#0b0d12', 0.01);
+
+    const aspect = window.innerWidth / window.innerHeight;
+    const perspCamera = new THREE.PerspectiveCamera(45, aspect, 0.1, 300);
+    perspCamera.position.set(0, 18, 18);
+
+    const frustumSize = 22;
+    const orthoCamera = new THREE.OrthographicCamera(-frustumSize * aspect / 2, frustumSize * aspect / 2, frustumSize / 2, -frustumSize / 2, 0.1, 300);
+    orthoCamera.position.set(0, 40, 0);
+    orthoCamera.lookAt(0, 0, 0);
+
+    let activeCamera = perspCamera;
+    let is2DMode = false;
+
+    const controls = new OrbitControls(perspCamera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.maxPolarAngle = Math.PI / 2.08;
+    controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+
+    const ambientLight = new THREE.AmbientLight('#ffffff', 0.5);
+    scene3D.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight('#fff5e4', 1.2);
+    dirLight.position.set(14, 24, 12);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(2048, 2048);
+    const d = 25;
+    dirLight.shadow.camera.left = -d; dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d; dirLight.shadow.camera.bottom = -d;
+    scene3D.add(dirLight);
+
+    const particleCount = 800;
+    const particleGeo = new THREE.BufferGeometry();
+    const particlePositions = new Float32Array(particleCount * 3);
+    for (let i = 0; i < particleCount * 3; i += 3) {
+      particlePositions[i] = (Math.random() - 0.5) * 45;
+      particlePositions[i + 1] = Math.random() * 20;
+      particlePositions[i + 2] = (Math.random() - 0.5) * 45;
+    }
+    particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+    const particleMat = new THREE.PointsMaterial({ color: '#93c5fd', size: 0.14, transparent: true, opacity: 0.65 });
+    const weatherParticles = new THREE.Points(particleGeo, particleMat);
+    weatherParticles.visible = false;
+    scene3D.add(weatherParticles);
+
+    let floorMesh = null;
+    let gridHelper = null;
+    const entitiesGroup = new THREE.Group();
+    scene3D.add(entitiesGroup);
+
+    let _uid = 0; const uid = () => 'ent-' + Date.now().toString(36) + (_uid++);
+    const imgTexCache = {};
+    function loadTex(src) {
+      if (!imgTexCache[src]) { const t = new THREE.TextureLoader().load(src); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; imgTexCache[src] = t; }
+      return imgTexCache[src];
+    }
+    function tempTex(c) { const t = new THREE.CanvasTexture(c); t.userData.temp = true; return t; }
+    function disposeObj(o) {
+      o.traverse(c => {
+        if (c.geometry) c.geometry.dispose();
+        if (c.material) [].concat(c.material).forEach(m => { if (m.map && m.map.userData.temp) m.map.dispose(); m.dispose(); });
+      });
+    }
+
+    // Luzes: quantidade FIXA de PointLights (evita recompilar shaders = travada). Brilho no chão é decalque barato.
+    const MAX_LIGHTS = 10; let frameN = 0;
+    const lightPool = [];
+    for (let i = 0; i < MAX_LIGHTS; i++) { const l = new THREE.PointLight('#ffffff', 0, 1, 2); l.position.set(0, -50, 0); scene3D.add(l); lightPool.push(l); }
+    const glowGroup = new THREE.Group(); scene3D.add(glowGroup);
+    const glowGeo = new THREE.PlaneGeometry(2, 2); glowGeo.rotateX(-Math.PI / 2);
+    const glowTex = (() => {
+      const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+      const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+      g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c);
+    })();
+    function lightDefs(sc) {
+      return sc.entities.filter(e => e.type === 'light' || e.type === 'lamp').map(e => e.type === 'lamp'
+        ? { x: e.x, z: e.z, color: '#fbbf24', radius: 7, power: 1 }
+        : { x: e.x, z: e.z, color: e.color || '#ffb347', radius: e.radius || 8, power: e.power || 1 });
+    }
+    function refreshLighting() {
+      const sc = getCurrentScene(); const on = sc.pointLightsOn !== false; const defs = lightDefs(sc);
+      while (glowGroup.children.length) { const g = glowGroup.children[0]; glowGroup.remove(g); g.material.dispose(); }
+      const dark = ({ night: 1, sunset: 0.7, afternoon: 0.4, day: 0.25 })[sc.lighting] ?? 1;
+      if (on) defs.forEach(d => {
+        const m = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ map: glowTex, color: d.color, transparent: true, opacity: Math.min(0.85, (0.3 * d.power + 0.1) * dark), blending: THREE.AdditiveBlending, depthWrite: false }));
+        m.scale.setScalar(d.radius); m.position.set(d.x, 0.03, d.z); glowGroup.add(m);
+      });
+      const cx = isPlayerMode ? state.playerView.x : controls.target.x, cz = isPlayerMode ? state.playerView.z : controls.target.z;
+      const sorted = defs.slice().sort((a, b) => ((a.x - cx) ** 2 + (a.z - cz) ** 2) - ((b.x - cx) ** 2 + (b.z - cz) ** 2));
+      lightPool.forEach((l, i) => {
+        const d = on && sorted[i];
+        if (d) { l.color.set(d.color); l.distance = d.radius; l.intensity = d.power * 3 * d.radius * d.radius; l.position.set(d.x, 1.6, d.z); }
+        else { l.intensity = 0; l.position.y = -50; }
+      });
+    }
+    function fitCamera() {
+      if (isPlayerMode) return;
+      const sc = getCurrentScene(); const m = Math.max(sc.floorWidth, sc.floorDepth);
+      controls.target.set(0, 0, 0); perspCamera.position.set(0, m * 0.9, m * 0.9);
+      perspCamera.far = Math.max(300, m * 6); perspCamera.updateProjectionMatrix();
+      const asp = window.innerWidth / window.innerHeight;
+      orthoCamera.zoom = Math.min(frustumSize / sc.floorDepth, frustumSize * asp / sc.floorWidth) * 0.9;
+      orthoCamera.position.set(0, 40, 0); orthoCamera.updateProjectionMatrix(); controls.update();
+    }
+    const lightInputs = () => ({ color: document.getElementById('light-color').value, radius: Number(document.getElementById('light-radius').value), power: Number(document.getElementById('light-power').value) });
+
+    const playerFrameGuide = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.PlaneGeometry(16, 9)),
+      new THREE.LineBasicMaterial({ color: '#10b981' })
+    );
+    playerFrameGuide.rotation.x = -Math.PI / 2;
+    playerFrameGuide.position.y = 0.05;
+    if (!isPlayerMode) scene3D.add(playerFrameGuide);
+
+    function updatePlayerFrameGuide() {
+      if (isPlayerMode) return;
+      playerFrameGuide.visible = document.getElementById('show-player-frame').checked;
+      const scale = state.playerView.zoom / 9;
+      playerFrameGuide.scale.set(scale, scale, 1);
+      playerFrameGuide.position.set(state.playerView.x, 0.05, state.playerView.z);
+    }
+
+    function applyEnvironment(sc) {
+      if (sc.lighting === 'day') {
+        ambientLight.color.set('#ffffff'); ambientLight.intensity = 0.85;
+        dirLight.color.set('#fffdf7'); dirLight.intensity = 1.4;
+        dirLight.position.set(10, 28, 10); scene3D.background.set('#1e293b');
+      } else if (sc.lighting === 'afternoon') {
+        ambientLight.color.set('#fde68a'); ambientLight.intensity = 0.65;
+        dirLight.color.set('#fbbf24'); dirLight.intensity = 1.25;
+        dirLight.position.set(20, 16, 10); scene3D.background.set('#1f1d24');
+      } else if (sc.lighting === 'sunset') {
+        ambientLight.color.set('#fdba74'); ambientLight.intensity = 0.5;
+        dirLight.color.set('#f97316'); dirLight.intensity = 1.1;
+        dirLight.position.set(26, 8, 6); scene3D.background.set('#1c1219');
+      } else {
+        ambientLight.color.set('#3b4c7a'); ambientLight.intensity = 0.45;
+        dirLight.color.set('#6366f1'); dirLight.intensity = 0.45;
+        dirLight.position.set(-12, 20, -12); scene3D.background.set('#07090e');
+      }
+
+      weatherParticles.visible = false;
+      if (sc.weather === 'cold') {
+        scene3D.fog.color.set('#0c192c'); scene3D.fog.density = 0.02;
+        particleMat.color.set('#e0f2fe'); particleMat.size = 0.16; weatherParticles.visible = true;
+      } else if (sc.weather === 'hot') {
+        scene3D.fog.color.set('#26150c'); scene3D.fog.density = 0.014;
+      } else if (sc.weather === 'rain') {
+        scene3D.fog.color.set('#0b111a'); scene3D.fog.density = 0.03;
+        particleMat.color.set('#60a5fa'); particleMat.size = 0.12; weatherParticles.visible = true;
+      } else {
+        scene3D.fog.color.copy(scene3D.background); scene3D.fog.density = 0.008;
+      }
+
+      refreshLighting();
+    }
+
+    function buildEntityMesh(ent) {
+      const group = new THREE.Group();
+      group.userData = { entityId: ent.id, kind: ent.kind };
+      group.position.set(ent.x, 0, ent.z);
+      group.rotation.y = ent.rot || 0;
+
+      if (ent.kind === 'token') {
+        const r = (ent.size || 1) * 0.45;
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.05, 0.14, 24), new THREE.MeshStandardMaterial({ color: ent.color || '#3b82f6' }));
+        base.position.y = 0.07; base.castShadow = true;
+        group.add(base);
+
+        const h = (ent.size || 1) * 1.35;
+        const w = (ent.size || 1) * 0.9;
+        let mat;
+        if (ent.img) {
+          mat = new THREE.MeshStandardMaterial({ map: loadTex(ent.img), transparent: true, side: THREE.DoubleSide });
+        } else {
+          const c = document.createElement('canvas'); c.width = 128; c.height = 192;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = ent.color || '#3b82f6'; ctx.fillRect(0, 0, 128, 192);
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 6; ctx.strokeRect(4, 4, 120, 184);
+          ctx.fillStyle = '#fff'; ctx.font = 'bold 42px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText((ent.name || 'T').slice(0, 2).toUpperCase(), 64, 108);
+          mat = new THREE.MeshStandardMaterial({ map: tempTex(c), side: THREE.DoubleSide });
+        }
+        const card = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+        card.position.y = h / 2 + 0.14; card.castShadow = true;
+        group.add(card);
+      } else {
+        const wallTex = getProceduralTexture(ent.texture || 'brick');
+        const woodMat = new THREE.MeshStandardMaterial({ color: '#5c3a21', roughness: 0.7 });
+        const darkMat = new THREE.MeshStandardMaterial({ color: '#1f242d', roughness: 0.5 });
+
+        if (ent.type === 'wall') {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(2, 2.6, 0.25), new THREE.MeshStandardMaterial({ map: wallTex }));
+          m.position.y = 1.3; m.castShadow = true; m.receiveShadow = true; group.add(m);
+        } else if (ent.type === 'light') {
+          const mk = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), new THREE.MeshBasicMaterial({ color: ent.color || '#ffb347' }));
+          mk.position.y = 1.6; mk.visible = !isPlayerMode;
+          const hit = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), new THREE.MeshBasicMaterial({ visible: false }));
+          hit.position.y = 1.6; group.add(mk, hit);
+        } else if (ent.type === 'door') {
+          const f = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.3, 0.28), darkMat); f.position.y = 1.15;
+          const l = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.15, 0.12), woodMat); l.position.set(0, 1.08, 0.05); l.castShadow = true;
+          group.add(f, l);
+        } else if (ent.type === 'sofa') {
+          const sm = new THREE.MeshStandardMaterial({ color: '#6b2128', roughness: 0.85 });
+          const b = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.45, 0.9), sm); b.position.y = 0.22; b.castShadow = true;
+          const bk = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.85, 0.25), sm); bk.position.set(0, 0.55, -0.32); bk.castShadow = true;
+          group.add(b, bk);
+        } else if (ent.type === 'tv') {
+          const rk = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.5, 0.5), woodMat); rk.position.y = 0.25; rk.castShadow = true;
+          const sc = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.85, 0.08), new THREE.MeshStandardMaterial({ color: '#090d16', emissive: '#1e3a8a', emissiveIntensity: 0.4 }));
+          sc.position.set(0, 0.98, 0); group.add(rk, sc);
+        } else if (ent.type === 'painting') {
+          const fr = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.0, 0.08), new THREE.MeshStandardMaterial({ color: '#b45309' })); fr.position.y = 1.5;
+          const ar = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.8), new THREE.MeshStandardMaterial({ color: '#7f1d1d' })); ar.position.set(0, 1.5, 0.045);
+          group.add(fr, ar);
+        } else if (['coffee_table', 'dining_table', 'desk'].includes(ent.type)) {
+          const w = ent.type === 'dining_table' ? 2.4 : 1.4;
+          const d = ent.type === 'dining_table' ? 1.2 : 0.75;
+          const h = ent.type === 'coffee_table' ? 0.42 : 0.78;
+          const t = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, d), woodMat); t.position.y = h; t.castShadow = true; group.add(t);
+        } else if (['counter', 'stove'].includes(ent.type)) {
+          const bd = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 0.7), ent.type === 'stove' ? darkMat : new THREE.MeshStandardMaterial({ color: '#d1d5db' }));
+          bd.position.y = 0.45; bd.castShadow = true; group.add(bd);
+        } else if (ent.type === 'fridge') {
+          const bd = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.9, 0.85), new THREE.MeshStandardMaterial({ color: '#cbd5e1' }));
+          bd.position.y = 0.95; bd.castShadow = true; group.add(bd);
+        } else if (ent.type === 'bed') {
+          const fr = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.35, 2.2), woodMat); fr.position.y = 0.18;
+          const mt = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.25, 2.1), new THREE.MeshStandardMaterial({ color: '#e2e8f0' })); mt.position.y = 0.45; mt.castShadow = true;
+          group.add(fr, mt);
+        } else if (ent.type === 'wardrobe') {
+          const bd = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.1, 0.65), woodMat); bd.position.y = 1.05; bd.castShadow = true; group.add(bd);
+        } else if (ent.type === 'lamp') {
+          const st = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 0.6), darkMat); st.position.y = 0.3;
+          const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.3, 0.35), new THREE.MeshStandardMaterial({ color: '#fef08a', emissive: '#f59e0b', emissiveIntensity: 0.8 })); sh.position.y = 0.7;
+          group.add(st, sh);
+        }
+      }
+      return group;
+    }
+
+    function rebuildScene() {
+      const sc = getCurrentScene();
+      if (floorMesh) { scene3D.remove(floorMesh); disposeObj(floorMesh); }
+      if (gridHelper) { scene3D.remove(gridHelper); disposeObj(gridHelper); }
+
+      const floorMat = sc.customMapDataUrl
+        ? new THREE.MeshStandardMaterial({ map: loadTex(sc.customMapDataUrl), roughness: 0.85 })
+        : new THREE.MeshStandardMaterial({ map: getProceduralTexture(sc.floorTexture || 'wood'), roughness: 0.85 });
+
+      floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(sc.floorWidth, sc.floorDepth), floorMat);
+      floorMesh.rotation.x = -Math.PI / 2; floorMesh.receiveShadow = true;
+      scene3D.add(floorMesh);
+
+      const W = sc.floorWidth, D = sc.floorDepth, pts = [];
+      for (let x = 0; x <= W + 1e-6; x++) pts.push(-W / 2 + x, 0, -D / 2, -W / 2 + x, 0, D / 2);
+      for (let z = 0; z <= D + 1e-6; z++) pts.push(-W / 2, 0, -D / 2 + z, W / 2, 0, -D / 2 + z);
+      pts.push(W / 2, 0, -D / 2, W / 2, 0, D / 2, -W / 2, 0, D / 2, W / 2, 0, D / 2);
+      const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      gridHelper = new THREE.LineSegments(gg, new THREE.LineBasicMaterial({ color: '#6b7280', transparent: true, opacity: 0.5 }));
+      gridHelper.position.y = 0.01;
+      scene3D.add(gridHelper);
+
+      while (entitiesGroup.children.length) { const o = entitiesGroup.children[0]; entitiesGroup.remove(o); disposeObj(o); }
+      sc.entities.forEach(ent => entitiesGroup.add(buildEntityMesh(ent)));
+
+      applyEnvironment(sc);
+      redraw2DOverlay();
+      updatePlayerFrameGuide();
+      if (isPlayerMode) syncPlayerCamera();
+    }
+
+    function syncPlayerCamera() {
+      const pv = state.playerView;
+      if (pv.is2D) {
+        activeCamera = orthoCamera;
+        const asp = window.innerWidth / window.innerHeight;
+        orthoCamera.left = -pv.zoom * asp / 2; orthoCamera.right = pv.zoom * asp / 2;
+        orthoCamera.top = pv.zoom / 2; orthoCamera.bottom = -pv.zoom / 2;
+        orthoCamera.position.set(pv.x, 40, pv.z); orthoCamera.lookAt(pv.x, 0, pv.z);
+        orthoCamera.updateProjectionMatrix();
+      } else {
+        activeCamera = perspCamera;
+        perspCamera.position.set(pv.x, pv.zoom * 1.1, pv.z + pv.zoom * 1.05);
+        perspCamera.lookAt(pv.x, 0, pv.z);
+      }
+    }
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+    let currentTool = 'select';
+    let pendingBuildType = null;
+    let pendingBuildRotation = 0;
+    let selectedEntityId = null;
+    let isDraggingEntity = false;
+    let rulerStart = null;
+
+    function getGroundPoint(clientX, clientY) {
+      pointer.x = (clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, activeCamera);
+      return raycaster.ray.intersectPlane(groundPlane, new THREE.Vector3());
+    }
+    function pickEntity(e) {
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1; pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, activeCamera);
+      const hits = raycaster.intersectObjects(entitiesGroup.children, true);
+      if (!hits.length) return null;
+      let o = hits[0].object; while (o.parent && !o.userData.entityId) o = o.parent;
+      return o.userData.entityId || null;
+    }
+    function selectEntity(id) {
+      selectedEntityId = id;
+      const ent = getCurrentScene().entities.find(x => x.id === id);
+      if (ent && ent.type === 'light') {
+        document.getElementById('light-color').value = ent.color || '#ffb347';
+        document.getElementById('light-radius').value = ent.radius || 8; document.getElementById('light-radius-val').textContent = ent.radius || 8;
+        document.getElementById('light-power').value = ent.power || 1; document.getElementById('light-power-val').textContent = ent.power || 1;
+      }
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (isPlayerMode || e.button !== 0) return;
+      const pt = getGroundPoint(e.clientX, e.clientY);
+      if (!pt) return;
+
+      if (pendingBuildType) {
+        if (pendingBuildType === 'light') { const hid = pickEntity(e); if (hid) { selectEntity(hid); return; } }
+        const ne = {
+          id: uid(), kind: 'prop', type: pendingBuildType,
+          x: Math.round(pt.x), z: Math.round(pt.z), rot: pendingBuildRotation,
+          texture: document.getElementById('wall-texture-select').value
+        };
+        if (pendingBuildType === 'light') Object.assign(ne, lightInputs());
+        getCurrentScene().entities.push(ne);
+        saveState(); rebuildScene(); return;
+      }
+
+      if (currentTool === 'ruler') {
+        rulerStart = pt.clone();
+        document.getElementById('ruler-readout').classList.remove('hidden');
+        return;
+      }
+
+      if (currentTool === 'select') {
+        const hid = pickEntity(e);
+        if (hid) { selectEntity(hid); isDraggingEntity = true; controls.enabled = false; }
+        else selectedEntityId = null;
+      }
+    });
+
+    canvas.addEventListener('wheel', (e) => {
+      if (!is2DMode || isPlayerMode) return;
+      orthoCamera.zoom = Math.min(20, Math.max(0.1, orthoCamera.zoom * (e.deltaY < 0 ? 1.1 : 0.9))); orthoCamera.updateProjectionMatrix();
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (is2DMode && !isPlayerMode && (e.buttons & 2)) {
+        const k = frustumSize / orthoCamera.zoom / window.innerHeight;
+        orthoCamera.position.x -= e.movementX * k; orthoCamera.position.z -= e.movementY * k;
+      }
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (isPlayerMode) return;
+      const pt = getGroundPoint(e.clientX, e.clientY);
+      if (!pt) return;
+      if (currentTool === 'ruler' && rulerStart) {
+        const dist = rulerStart.distanceTo(pt);
+        document.getElementById('ruler-readout').textContent = `${dist.toFixed(1)}m (${(dist / 1.5).toFixed(1)}q)`;
+      }
+      if (isDraggingEntity && selectedEntityId) {
+        const ent = getCurrentScene().entities.find(item => item.id === selectedEntityId);
+        if (ent) {
+          ent.x = Math.round(pt.x * 2) / 2; ent.z = Math.round(pt.z * 2) / 2;
+          const mesh = entitiesGroup.children.find(m => m.userData.entityId === selectedEntityId);
+          if (mesh) mesh.position.set(ent.x, 0, ent.z);
+          if (ent.type === 'light' || ent.type === 'lamp') refreshLighting();
+        }
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (isDraggingEntity) { isDraggingEntity = false; controls.enabled = true; saveState(); }
+      rulerStart = null;
+    });
+
+    const drawCanvas = document.getElementById('draw-canvas');
+    const drawCtx = drawCanvas.getContext('2d');
+    let isDrawingStroke = false, currentStroke = null;
+
+    function resizeDrawCanvas() {
+      drawCanvas.width = window.innerWidth; drawCanvas.height = window.innerHeight;
+      redraw2DOverlay();
+    }
+
+    function redraw2DOverlay() {
+      drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+      (getCurrentScene().strokes || []).forEach(st => {
+        if (!st.points || st.points.length < 2) return;
+        drawCtx.strokeStyle = st.color; drawCtx.lineWidth = st.size;
+        drawCtx.lineCap = 'round'; drawCtx.lineJoin = 'round';
+        drawCtx.beginPath();
+        drawCtx.moveTo(st.points[0].x * drawCanvas.width, st.points[0].y * drawCanvas.height);
+        for (let i = 1; i < st.points.length; i++) drawCtx.lineTo(st.points[i].x * drawCanvas.width, st.points[i].y * drawCanvas.height);
+        drawCtx.stroke();
+      });
+    }
+
+    drawCanvas.addEventListener('pointerdown', (e) => {
+      if (currentTool !== 'draw' || isPlayerMode) return;
+      isDrawingStroke = true;
+      currentStroke = { color: document.getElementById('draw-color').value, size: Number(document.getElementById('draw-size').value), points: [{ x: e.clientX / window.innerWidth, y: e.clientY / window.innerHeight }] };
+    });
+
+    drawCanvas.addEventListener('pointermove', (e) => {
+      if (!isDrawingStroke || !currentStroke) return;
+      currentStroke.points.push({ x: e.clientX / window.innerWidth, y: e.clientY / window.innerHeight });
+      const sc = getCurrentScene(); sc.strokes.push(currentStroke); redraw2DOverlay(); sc.strokes.pop();
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (isDrawingStroke && currentStroke) {
+        getCurrentScene().strokes.push(currentStroke);
+        isDrawingStroke = false; currentStroke = null; saveState(); redraw2DOverlay();
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (isPlayerMode || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+      if (e.key.toLowerCase() === 'r') {
+        if (pendingBuildType) pendingBuildRotation += Math.PI / 2;
+        else if (selectedEntityId) {
+          const ent = getCurrentScene().entities.find(item => item.id === selectedEntityId);
+          if (ent) { ent.rot = (ent.rot || 0) + Math.PI / 2; saveState(); rebuildScene(); }
+        }
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedEntityId) {
+        const sc = getCurrentScene();
+        sc.entities = sc.entities.filter(item => item.id !== selectedEntityId);
+        selectedEntityId = null; saveState(); rebuildScene();
+      } else if (e.key === 'Escape') {
+        pendingBuildType = null;
+        document.querySelectorAll('.build-item-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.modal-window, #popover-time, #popover-weather, #popover-screen').forEach(el => el.classList.add('hidden'));
+      }
+    });
+
+    let renderScenesUI = () => {};
+    let renderTokensUI = () => {};
+    let syncSceneInputs = () => {};
+
+    if (!isPlayerMode) {
+      function setTool(tool) {
+        currentTool = tool; pendingBuildType = null;
+        document.querySelectorAll('.build-item-btn').forEach(b => b.classList.remove('active'));
+        ['select', 'draw', 'ruler'].forEach(t => document.getElementById('tool-' + t).classList.toggle('active', t === tool));
+        document.getElementById('draw-subbar').classList.toggle('hidden', tool !== 'draw');
+        drawCanvas.style.pointerEvents = tool === 'draw' ? 'auto' : 'none';
+        if (tool !== 'ruler') document.getElementById('ruler-readout').classList.add('hidden');
+      }
+
+      document.getElementById('tool-select').onclick = () => setTool('select');
+      document.getElementById('tool-draw').onclick = () => setTool('draw');
+      document.getElementById('tool-ruler').onclick = () => setTool('ruler');
+      document.getElementById('btn-clear-draw').onclick = () => { getCurrentScene().strokes = []; saveState(); redraw2DOverlay(); };
+
+      document.getElementById('btn-toggle-view').onclick = () => {
+        is2DMode = !is2DMode;
+        activeCamera = is2DMode ? orthoCamera : perspCamera;
+        document.getElementById('btn-toggle-view').classList.toggle('active', is2DMode);
+      };
+
+      document.getElementById('btn-export-2d').onclick = () => {
+        const prev = activeCamera; gridHelper.visible = false; playerFrameGuide.visible = false;
+        renderer.render(scene3D, orthoCamera);
+        const a = document.createElement('a');
+        a.download = `${getCurrentScene().name}_2D.png`;
+        a.href = renderer.domElement.toDataURL('image/png');
+        a.click();
+        gridHelper.visible = true; updatePlayerFrameGuide(); activeCamera = prev;
+      };
+
+      document.getElementById('btn-open-player-tab').onclick = () => {
+        window.open(window.location.href.split('?')[0] + '?mode=player', 'KroniqVTT_Apresentacao', 'width=1280,height=720');
+        setTimeout(() => saveState(true), 600);
+      };
+
+      // MODAIS DO TOPO (CENAS, TOKENS, CONSTRUIR, NOTAS)
+      document.querySelectorAll('.modal-trigger').forEach(btn => {
+        btn.onclick = () => {
+          const target = document.getElementById('modal-' + btn.dataset.modal);
+          const wasOpen = !target.classList.contains('hidden');
+          document.querySelectorAll('.modal-window').forEach(m => m.classList.add('hidden'));
+          if (!wasOpen) target.classList.remove('hidden');
+        };
+      });
+      document.querySelectorAll('.close-modal').forEach(b => b.onclick = () => b.closest('.modal-window').classList.add('hidden'));
+
+      // POPOVERS DA DIREITA (HORÁRIO, CLIMA, VISÃO APRESENTAÇÃO)
+      document.querySelectorAll('.env-trigger').forEach(btn => {
+        btn.onclick = () => {
+          const target = document.getElementById('popover-' + btn.dataset.env);
+          const wasOpen = !target.classList.contains('hidden');
+          document.querySelectorAll('#popover-time, #popover-weather, #popover-screen').forEach(p => p.classList.add('hidden'));
+          if (!wasOpen) target.classList.remove('hidden');
+        };
+      });
+      document.querySelectorAll('.close-env').forEach(b => b.onclick = () => b.parentElement.parentElement.classList.add('hidden'));
+
+      // SELEÇÃO E ARRASTO DE HORÁRIO (4 HORÁRIOS)
+      let draggedTimeEl = null;
+      document.querySelectorAll('.time-card').forEach(card => {
+        card.onclick = () => {
+          document.querySelectorAll('.time-card').forEach(c => c.classList.remove('active'));
+          card.classList.add('active');
+          const sc = getCurrentScene(); sc.lighting = card.dataset.time;
+          applyEnvironment(sc); saveState();
+        };
+        card.addEventListener('dragstart', () => { draggedTimeEl = card; });
+        card.addEventListener('dragover', (e) => e.preventDefault());
+        card.addEventListener('drop', (e) => {
+          e.preventDefault();
+          if (draggedTimeEl && draggedTimeEl !== card) {
+            const grid = document.getElementById('time-grid');
+            grid.insertBefore(draggedTimeEl, card);
+          }
+        });
+      });
+
+      document.getElementById('toggle-point-lights').onchange = (e) => {
+        const sc = getCurrentScene(); sc.pointLightsOn = e.target.checked;
+        applyEnvironment(sc); saveState();
+      };
+
+      // SELEÇÃO E ARRASTO DE CLIMA
+      let draggedWeatherEl = null;
+      document.querySelectorAll('.weather-card').forEach(card => {
+        card.onclick = () => {
+          document.querySelectorAll('.weather-card').forEach(c => c.classList.remove('active'));
+          card.classList.add('active');
+          const sc = getCurrentScene(); sc.weather = card.dataset.weather;
+          applyEnvironment(sc); saveState();
+        };
+        card.addEventListener('dragstart', () => { draggedWeatherEl = card; });
+        card.addEventListener('dragover', (e) => e.preventDefault());
+        card.addEventListener('drop', (e) => {
+          e.preventDefault();
+          if (draggedWeatherEl && draggedWeatherEl !== card) {
+            const grid = document.getElementById('weather-grid');
+            grid.insertBefore(draggedWeatherEl, card);
+          }
+        });
+      });
+
+      // VISÃO DA APRESENTAÇÃO
+      document.getElementById('show-player-frame').onchange = updatePlayerFrameGuide;
+      document.getElementById('player-zoom').oninput = (e) => { state.playerView.zoom = Number(e.target.value); updatePlayerFrameGuide(); saveState(); };
+      document.querySelectorAll('.pan-tv-btn').forEach(btn => {
+        btn.onclick = () => {
+          const [dx, dz] = btn.dataset.pan.split(',').map(Number);
+          state.playerView.x += dx; state.playerView.z += dz;
+          updatePlayerFrameGuide(); saveState();
+        };
+      });
+      document.getElementById('btn-sync-tv-cam').onclick = () => {
+        state.playerView.x = Math.round(controls.target.x); state.playerView.z = Math.round(controls.target.z);
+        updatePlayerFrameGuide(); saveState();
+      };
+      document.getElementById('btn-push-view').onclick = () => {
+        state.playerView.x = Math.round(is2DMode ? orthoCamera.position.x : controls.target.x); state.playerView.z = Math.round(is2DMode ? orthoCamera.position.z : controls.target.z);
+        state.playerView.is2D = is2DMode;
+        updatePlayerFrameGuide(); saveState();
+      };
+
+      // CENAS E SESSÕES
+      renderScenesUI = function () {
+        const sel = document.getElementById('session-select');
+        sel.innerHTML = state.sessions.map(s => `<option value="${s.id}" ${s.id === state.currentSessionId ? 'selected' : ''}>${s.name}</option>`).join('');
+        const list = document.getElementById('scene-list');
+        const scenes = state.scenes.filter(s => s.sessionId === state.currentSessionId);
+        list.innerHTML = scenes.map(sc => `
+          <div data-sc="${sc.id}" class="scene-item cursor-pointer px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between ${sc.id === state.currentSceneId ? 'bg-[#2310c8]/40 border border-[#2310c8] text-white' : 'bg-[#161a24] text-gray-300'}">
+            <span class="truncate">${sc.name}</span>
+          </div>
+        `).join('');
+        document.querySelectorAll('.scene-item').forEach(el => {
+          el.onclick = () => { state.currentSceneId = el.dataset.sc; syncSceneInputs(); saveState(); renderScenesUI(); rebuildScene(); fitCamera(); };
+        });
+      };
+
+      syncSceneInputs = function () {
+        const sc = getCurrentScene();
+        document.getElementById('floor-width').value = sc.floorWidth;
+        document.getElementById('floor-depth').value = sc.floorDepth;
+        document.getElementById('floor-texture-select').value = sc.floorTexture || 'wood';
+        document.getElementById('gm-notes-area').value = sc.notes || '';
+        document.getElementById('toggle-point-lights').checked = sc.pointLightsOn !== false;
+        document.querySelectorAll('.time-card').forEach(c => c.classList.toggle('active', c.dataset.time === sc.lighting));
+        document.querySelectorAll('.weather-card').forEach(c => c.classList.toggle('active', c.dataset.weather === sc.weather));
+      };
+
+      document.getElementById('session-select').onchange = (e) => {
+        state.currentSessionId = e.target.value;
+        const first = state.scenes.find(s => s.sessionId === state.currentSessionId);
+        if (first) state.currentSceneId = first.id;
+        syncSceneInputs(); renderScenesUI(); rebuildScene(); saveState();
+      };
+
+      document.getElementById('btn-add-session').onclick = () => {
+        const name = prompt('Nome da sessão:'); if (!name) return;
+        const id = 'sess-' + Date.now(); const scId = 'scene-' + Date.now();
+        state.sessions.push({ id, name }); state.currentSessionId = id;
+        state.scenes.push({ id: scId, sessionId: id, name: 'Mapa 01', floorWidth: 24, floorDepth: 24, floorTexture: 'wood', customMapDataUrl: null, lighting: 'night', weather: 'clear', pointLightsOn: true, notes: '', entities: [], strokes: [] });
+        state.currentSceneId = scId; syncSceneInputs(); renderScenesUI(); rebuildScene(); saveState();
+      };
+
+      document.getElementById('btn-new-scene').onclick = () => {
+        const name = prompt('Nome do mapa:'); if (!name) return;
+        const scId = 'scene-' + Date.now();
+        state.scenes.push({ id: scId, sessionId: state.currentSessionId, name, floorWidth: 24, floorDepth: 24, floorTexture: 'wood', customMapDataUrl: null, lighting: 'night', weather: 'clear', pointLightsOn: true, notes: '', entities: [], strokes: [] });
+        state.currentSceneId = scId; syncSceneInputs(); renderScenesUI(); rebuildScene(); saveState();
+      };
+
+      function shrinkImage(file, max, mime, cb) {
+        const r = new FileReader();
+        r.onload = () => { const im = new Image(); im.onload = () => {
+          const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight));
+          const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+          c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+          cb(c.toDataURL(mime, 0.88), im.naturalWidth, im.naturalHeight);
+        }; im.src = r.result; };
+        r.readAsDataURL(file);
+      }
+      function applyFloorSize(w, d, lockedBy) {
+        const sc = getCurrentScene();
+        if (sc.customMapDataUrl && sc.mapAspect) {
+          if (lockedBy === 'depth') { d = Math.max(2, d); w = d * sc.mapAspect; } else { w = Math.max(2, w); d = w / sc.mapAspect; }
+        }
+        sc.floorWidth = +Math.max(2, w).toFixed(2); sc.floorDepth = +Math.max(2, d).toFixed(2);
+        syncSceneInputs(); saveState(); rebuildScene(); fitCamera();
+      }
+      document.getElementById('floor-width').onchange = (e) => applyFloorSize(Number(e.target.value), getCurrentScene().floorDepth, 'width');
+      document.getElementById('floor-depth').onchange = (e) => applyFloorSize(getCurrentScene().floorWidth, Number(e.target.value), 'depth');
+      document.getElementById('floor-texture-select').onchange = (e) => { const sc = getCurrentScene(); sc.floorTexture = e.target.value; sc.customMapDataUrl = null; sc.mapAspect = null; saveState(); rebuildScene(); };
+      document.getElementById('upload-map-img').onchange = (e) => {
+        const f = e.target.files[0]; if (!f) return;
+        shrinkImage(f, 2048, 'image/jpeg', (url, w, h) => {
+          const sc = getCurrentScene(); sc.customMapDataUrl = url; sc.mapAspect = w / h;
+          let cw = Math.min(300, Math.max(2, Math.round(w / 70))), cd = cw / sc.mapAspect;
+          if (cd < 2) { cd = 2; cw = 2 * sc.mapAspect; } if (cd > 300) { cd = 300; cw = 300 * sc.mapAspect; }
+          sc.floorWidth = +cw.toFixed(2); sc.floorDepth = +cd.toFixed(2);
+          syncSceneInputs(); saveState(); rebuildScene(); fitCamera();
+        });
+        e.target.value = '';
+      };
+
+      // LUZES (ajustar a luz selecionada ou o padrão da próxima)
+      ['light-color', 'light-radius', 'light-power'].forEach(id => {
+        const el = document.getElementById(id);
+        el.oninput = () => {
+          document.getElementById('light-radius-val').textContent = document.getElementById('light-radius').value;
+          document.getElementById('light-power-val').textContent = document.getElementById('light-power').value;
+          const ent = getCurrentScene().entities.find(x => x.id === selectedEntityId && x.type === 'light');
+          if (!ent) return;
+          Object.assign(ent, lightInputs());
+          const old = entitiesGroup.children.find(m => m.userData.entityId === ent.id);
+          if (old) { entitiesGroup.remove(old); disposeObj(old); }
+          entitiesGroup.add(buildEntityMesh(ent)); refreshLighting();
+        };
+        el.onchange = () => saveState();
+      });
+
+      // TOKENS & PASTAS (pastas recolhíveis, arrastar para mover, clique para colocar)
+      const collapsed = new Set();
+      const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      renderTokensUI = function () {
+        if (!state.folders.length) state.folders.push({ id: 'f-players', name: 'Jogadores' });
+        if (!state.folders.find(f => f.id === state.activeFolderId)) state.activeFolderId = state.folders[0].id;
+        state.tokenLibrary.forEach(t => { if (!state.folders.find(f => f.id === t.folderId)) t.folderId = state.folders[0].id; });
+        const q = document.getElementById('token-search').value.trim().toLowerCase();
+        document.getElementById('new-token-folder').innerHTML = state.folders.map(f => `<option value="${f.id}" ${f.id === state.activeFolderId ? 'selected' : ''}>${esc(f.name)}</option>`).join('');
+        const box = document.getElementById('token-folder-list');
+        box.innerHTML = state.folders.map(f => {
+          const all = state.tokenLibrary.filter(t => t.folderId === f.id);
+          const list = q ? all.filter(t => t.name.toLowerCase().includes(q)) : all;
+          if (q && !list.length) return '';
+          const open = q || !collapsed.has(f.id);
+          return `<div class="folder-box rounded-lg border border-gray-800 bg-[#161a24]" data-fid="${f.id}">
+            <div class="folder-head flex items-center gap-1.5 px-2 py-1.5 text-xs cursor-pointer" data-fid="${f.id}">
+              <span class="text-gray-500 w-3">${open ? '▾' : '▸'}</span>
+              <span class="flex-1 truncate font-medium text-gray-200">${esc(f.name)}</span>
+              <span class="text-[10px] text-gray-500">${all.length}</span>
+              <button data-ren="${f.id}" class="text-gray-500 hover:text-white px-0.5" title="Renomear">✎</button>
+              <button data-del="${f.id}" class="text-gray-500 hover:text-red-400 px-0.5" title="Excluir pasta">✕</button>
+            </div>
+            ${open ? `<div class="grid grid-cols-4 gap-1.5 p-1.5 pt-0 min-h-[10px]">${list.map(t => `
+              <div draggable="true" data-tid="${t.id}" class="tok-card group relative flex flex-col items-center gap-0.5 p-1 rounded-md hover:bg-[#232838] cursor-pointer" title="Clique para colocar no mapa">
+                <div class="w-9 h-9 rounded-full overflow-hidden border-2 flex items-center justify-center text-[10px] font-bold text-white" style="border-color:${t.color}">${t.img ? `<img src="${t.img}" class="w-full h-full object-cover" draggable="false"/>` : esc(t.name.slice(0, 2).toUpperCase())}</div>
+                <span class="text-[10px] truncate w-full text-center text-gray-300">${esc(t.name)}</span>
+                <button data-rm="${t.id}" class="hidden group-hover:block absolute -top-0.5 -right-0.5 text-[9px] leading-none bg-gray-800 rounded-full w-3.5 h-3.5 text-gray-300 hover:text-red-400">✕</button>
+              </div>`).join('')}</div>` : ''}
+          </div>`;
+        }).join('');
+
+        box.querySelectorAll('.folder-head').forEach(h => h.onclick = () => {
+          const id = h.dataset.fid; state.activeFolderId = id;
+          collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id); renderTokensUI();
+        });
+        box.querySelectorAll('[data-ren]').forEach(b => b.onclick = (e) => {
+          e.stopPropagation(); const f = state.folders.find(x => x.id === b.dataset.ren);
+          const n = prompt('Novo nome da pasta:', f.name); if (n && n.trim()) { f.name = n.trim(); saveState(true); renderTokensUI(); }
+        });
+        box.querySelectorAll('[data-del]').forEach(b => b.onclick = (e) => {
+          e.stopPropagation();
+          if (state.folders.length < 2) { alert('Precisa existir ao menos uma pasta.'); return; }
+          if (!confirm('Excluir a pasta? Os tokens dela vão para outra pasta.')) return;
+          state.folders = state.folders.filter(x => x.id !== b.dataset.del);
+          state.tokenLibrary.forEach(t => { if (t.folderId === b.dataset.del) t.folderId = state.folders[0].id; });
+          saveState(true); renderTokensUI();
+        });
+        box.querySelectorAll('[data-rm]').forEach(b => b.onclick = (e) => {
+          e.stopPropagation(); state.tokenLibrary = state.tokenLibrary.filter(t => t.id !== b.dataset.rm); saveState(true); renderTokensUI();
+        });
+        box.querySelectorAll('.tok-card').forEach(c => {
+          c.onclick = () => {
+            const tpl = state.tokenLibrary.find(t => t.id === c.dataset.tid); if (!tpl) return;
+            getCurrentScene().entities.push({ id: uid(), kind: 'token', name: tpl.name, color: tpl.color, size: tpl.size, img: tpl.img, x: Math.round(is2DMode ? orthoCamera.position.x : controls.target.x), z: Math.round(is2DMode ? orthoCamera.position.z : controls.target.z), rot: 0 });
+            saveState(); rebuildScene();
+          };
+          c.ondragstart = (e) => e.dataTransfer.setData('text/plain', c.dataset.tid);
+        });
+        box.querySelectorAll('.folder-box').forEach(fb => {
+          fb.ondragover = (e) => { e.preventDefault(); fb.classList.add('drop-hover'); };
+          fb.ondragleave = () => fb.classList.remove('drop-hover');
+          fb.ondrop = (e) => {
+            e.preventDefault(); fb.classList.remove('drop-hover');
+            const t = state.tokenLibrary.find(x => x.id === e.dataTransfer.getData('text/plain'));
+            if (t) { t.folderId = fb.dataset.fid; saveState(true); renderTokensUI(); }
+          };
+        });
+      };
+
+      document.getElementById('token-search').oninput = renderTokensUI;
+      document.getElementById('btn-toggle-token-form').onclick = () => document.getElementById('token-form').classList.toggle('hidden');
+      document.getElementById('btn-new-folder').onclick = () => {
+        const name = prompt('Nome da pasta:'); if (!name || !name.trim()) return;
+        const id = 'f-' + Date.now(); state.folders.push({ id, name: name.trim() }); state.activeFolderId = id; saveState(true); renderTokensUI();
+      };
+      document.getElementById('btn-create-token').onclick = () => {
+        const name = document.getElementById('new-token-name').value.trim() || 'Token';
+        const color = document.getElementById('new-token-color').value;
+        const size = Number(document.getElementById('new-token-size').value);
+        const folderId = document.getElementById('new-token-folder').value || state.activeFolderId;
+        const file = document.getElementById('new-token-img').files[0];
+        const done = (img) => {
+          state.tokenLibrary.push({ id: 'tok-' + uid(), folderId, name, color, size, img });
+          state.activeFolderId = folderId; collapsed.delete(folderId);
+          document.getElementById('new-token-name').value = ''; document.getElementById('new-token-img').value = '';
+          saveState(true); renderTokensUI();
+        };
+        if (file) shrinkImage(file, 512, 'image/png', (url) => done(url)); else done(null);
+      };
+
+      // CONSTRUÇÃO
+      document.querySelectorAll('.room-filter-btn').forEach(b => {
+        b.onclick = () => {
+          document.querySelectorAll('.room-filter-btn').forEach(x => x.classList.remove('active')); b.classList.add('active');
+          document.querySelectorAll('.room-catalog').forEach(c => c.classList.add('hidden'));
+          document.getElementById('room-' + b.dataset.room).classList.remove('hidden');
+        };
+      });
+      document.querySelectorAll('.build-item-btn').forEach(b => {
+        b.onclick = () => {
+          setTool('select'); pendingBuildType = b.dataset.build; pendingBuildRotation = 0;
+          document.querySelectorAll('.build-item-btn').forEach(x => x.classList.remove('active')); b.classList.add('active');
+        };
+      });
+      document.getElementById('btn-cancel-build').onclick = () => {
+        pendingBuildType = null; document.querySelectorAll('.build-item-btn').forEach(x => x.classList.remove('active'));
+      };
+
+      // NOTAS
+      document.getElementById('gm-notes-area').oninput = (e) => { getCurrentScene().notes = e.target.value; saveState(true); };
+
+      window.addEventListener('keydown', (e) => {
+        if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+        const k = e.key.toLowerCase(); if (k === 'v') setTool('select'); else if (k === 'd') setTool('draw'); else if (k === 'm') setTool('ruler');
+      });
+      renderScenesUI();
+      renderTokensUI();
+      syncSceneInputs();
+    }
+
+    onValue(vttRef, (snapshot) => {
+      const remoteState = snapshot.val();
+      if (!remoteState) return;
+      state = normalizeState(remoteState);
+      try { localStorage.setItem('kroniq_vtt_v2', JSON.stringify(state)); } catch (e) {}
+      if (!isPlayerMode) {
+        renderScenesUI();
+        renderTokensUI();
+        syncSceneInputs();
+      }
+      rebuildScene();
+    });
+
+    channel.onmessage = (ev) => {
+      if (ev.data && ev.data.type === 'SYNC_STATE' && isPlayerMode) {
+        state = normalizeState(ev.data.state); rebuildScene();
+      }
+    };
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (++frameN % 40 === 0 && lightDefs(getCurrentScene()).length > MAX_LIGHTS) refreshLighting();
+      if (!isPlayerMode && !is2DMode) controls.update();
+      if (weatherParticles.visible) {
+        const pos = weatherParticles.geometry.attributes.position.array;
+        const speed = getCurrentScene().weather === 'rain' ? 0.35 : 0.06;
+        for (let i = 1; i < pos.length; i += 3) { pos[i] -= speed; if (pos[i] < 0) pos[i] = 20; }
+        weatherParticles.geometry.attributes.position.needsUpdate = true;
+      }
+      renderer.render(scene3D, activeCamera);
+    }
+
+    window.addEventListener('resize', () => {
+      const asp = window.innerWidth / window.innerHeight;
+      perspCamera.aspect = asp; perspCamera.updateProjectionMatrix();
+      orthoCamera.left = -frustumSize * asp / 2; orthoCamera.right = frustumSize * asp / 2; orthoCamera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      resizeDrawCanvas();
+      if (isPlayerMode) syncPlayerCamera();
+    });
+
+    resizeDrawCanvas();
+    rebuildScene();
+    fitCamera();
+    animate();
+  </script>
+</body>
+</html>
