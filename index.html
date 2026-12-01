@@ -1,0 +1,2348 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Eufórbia VTT — Mesa Virtual 2D & 3D</title>
+  <style>
+    :root {
+      --bg-dark: #0b0d14;
+      --panel-bg: rgba(15, 18, 28, 0.92);
+      --panel-border: rgba(255, 255, 255, 0.1);
+      --accent: #2310c8;
+      --accent-hover: #3520e8;
+      --gold: #eab308;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --danger: #ef4444;
+      --success: #22c55e;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-dark);
+      color: var(--text-main);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+
+    #viewport-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    #canvas-3d, #canvas-2d {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #canvas-2d {
+      display: none;
+      background: #0d1017;
+    }
+
+    /* Barra Superior Compacta */
+    #top-bar {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      padding: 6px;
+      border-radius: 10px;
+      backdrop-filter: blur(10px);
+      pointer-events: auto;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    }
+
+    .sq-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.08);
+      background: rgba(255,255,255,0.04);
+      color: var(--text-main);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 11px;
+      gap: 2px;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    }
+
+    .sq-btn:hover {
+      background: rgba(255,255,255,0.12);
+      border-color: rgba(255,255,255,0.22);
+    }
+
+    .sq-btn.active {
+      background: var(--accent);
+      border-color: var(--gold);
+      color: #fff;
+      box-shadow: 0 0 12px rgba(35, 16, 200, 0.55);
+    }
+
+    .sq-btn svg {
+      width: 18px;
+      height: 18px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2;
+    }
+
+    .pill-btn {
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.06);
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: 0.15s;
+    }
+
+    .pill-btn:hover {
+      background: rgba(255,255,255,0.14);
+    }
+
+    .pill-btn.active {
+      background: var(--accent);
+      border-color: var(--gold);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--danger);
+      display: inline-block;
+    }
+
+    .status-dot.online {
+      background: var(--success);
+      box-shadow: 0 0 8px var(--success);
+    }
+
+    /* Painel Lateral Direito (Ambiente & Apresentação) */
+    #right-panel {
+      position: fixed;
+      top: 72px;
+      right: 12px;
+      width: 250px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 12px;
+      z-index: 18;
+      backdrop-filter: blur(10px);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      max-height: calc(100vh - 90px);
+      overflow-y: auto;
+    }
+
+    .panel-section-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--gold);
+      font-weight: 700;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .mini-sq {
+      height: 44px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.1);
+      background: rgba(255,255,255,0.04);
+      color: var(--text-main);
+      font-size: 11px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+    }
+
+    .mini-sq.active {
+      background: var(--accent);
+      border-color: var(--gold);
+    }
+
+    /* Modal Flutuante Geral (Tokens, Mapa, Firebase, Construção) */
+    .floating-modal {
+      position: fixed;
+      top: 72px;
+      left: 12px;
+      width: 310px;
+      max-height: calc(100vh - 90px);
+      overflow-y: auto;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 14px;
+      z-index: 25;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 12px 32px rgba(0,0,0,0.6);
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .floating-modal.open {
+      display: flex;
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      padding-bottom: 8px;
+    }
+
+    .modal-header h3 {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .close-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 18px;
+      cursor: pointer;
+      line-height: 1;
+    }
+
+    .folder-tabs {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .folder-tab {
+      padding: 5px 9px;
+      border-radius: 6px;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.08);
+      color: var(--text-muted);
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .folder-tab.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--gold);
+    }
+
+    .token-library-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .token-card {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 8px;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      position: relative;
+    }
+
+    .token-card:hover {
+      border-color: var(--gold);
+      background: rgba(255,255,255,0.09);
+    }
+
+    .token-card img {
+      width: 56px;
+      height: 56px;
+      object-fit: contain;
+    }
+
+    .token-card span {
+      font-size: 11px;
+      color: var(--text-main);
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      width: 100%;
+    }
+
+    .form-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .form-row label {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .form-row input[type="text"],
+    .form-row input[type="number"],
+    .form-row select {
+      background: rgba(0,0,0,0.45);
+      border: 1px solid rgba(255,255,255,0.15);
+      color: #fff;
+      padding: 7px 9px;
+      border-radius: 6px;
+      font-size: 12px;
+      outline: none;
+    }
+
+    .form-row input[type="range"] {
+      width: 100%;
+      accent-color: var(--gold);
+    }
+
+    .action-btn {
+      background: var(--accent);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.15);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .action-btn:hover {
+      background: var(--accent-hover);
+    }
+
+    .action-btn.secondary {
+      background: rgba(255,255,255,0.08);
+    }
+
+    .action-btn.danger {
+      background: rgba(239, 68, 68, 0.25);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fecaca;
+    }
+
+    /* MENU RADIAL DA TECLA TAB */
+    #radial-menu {
+      position: fixed;
+      width: 260px;
+      height: 260px;
+      margin-left: -130px;
+      margin-top: -130px;
+      z-index: 50;
+      pointer-events: none;
+      display: none;
+    }
+
+    #radial-menu.visible {
+      display: block;
+    }
+
+    .radial-center {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 72px;
+      height: 72px;
+      margin-left: -36px;
+      margin-top: -36px;
+      border-radius: 50%;
+      background: rgba(11, 13, 20, 0.94);
+      border: 2px solid var(--gold);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: #fff;
+      pointer-events: auto;
+      box-shadow: 0 0 20px rgba(0,0,0,0.75);
+      padding: 4px;
+    }
+
+    .radial-item {
+      position: absolute;
+      width: 68px;
+      height: 32px;
+      margin-left: -34px;
+      margin-top: -16px;
+      border-radius: 16px;
+      background: rgba(18, 22, 36, 0.95);
+      border: 1px solid rgba(255,255,255,0.22);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      pointer-events: auto;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+      transition: transform 0.12s, background 0.12s, border-color 0.12s;
+    }
+
+    .radial-item:hover {
+      transform: scale(1.08);
+      background: var(--accent);
+      border-color: var(--gold);
+    }
+
+    .radial-item.active-state {
+      background: var(--accent);
+      border-color: var(--gold);
+      color: var(--gold);
+    }
+
+    /* HUD Inferior de Dicas e Medição */
+    #bottom-hud {
+      position: fixed;
+      bottom: 12px;
+      left: 12px;
+      z-index: 15;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 12px;
+      color: var(--text-muted);
+      pointer-events: none;
+      display: flex;
+      gap: 14px;
+      align-items: center;
+    }
+
+    #wall-measure-badge {
+      position: fixed;
+      z-index: 40;
+      background: var(--accent);
+      border: 1px solid var(--gold);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      pointer-events: none;
+      display: none;
+    }
+
+    /* Modo Apresentação oculta controles do Mestre */
+    body.presentation-mode #top-bar,
+    body.presentation-mode #right-panel,
+    body.presentation-mode .floating-modal,
+    body.presentation-mode #bottom-hud {
+      display: none !important;
+    }
+
+    #exit-presentation-btn {
+      position: fixed;
+      bottom: 12px;
+      right: 12px;
+      z-index: 60;
+      opacity: 0.25;
+      display: none;
+    }
+
+    body.presentation-mode #exit-presentation-btn {
+      display: flex;
+    }
+
+    body.presentation-mode #exit-presentation-btn:hover {
+      opacity: 1;
+    }
+  </style>
+  <!-- Three.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <!-- Firebase Compat SDKs para Realtime Database Multi-Dispositivo -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+</head>
+<body>
+
+  <div id="viewport-container">
+    <canvas id="canvas-3d"></canvas>
+    <canvas id="canvas-2d"></canvas>
+  </div>
+
+  <!-- Barra Superior -->
+  <div id="top-bar">
+    <div class="toolbar-group">
+      <button class="sq-btn active" id="tool-select" title="Selecionar / Mover Tokens e Esticar Pontas de Parede (V)">
+        <svg viewBox="0 0 24 24"><path d="M4 4l7 16 2.5-6.5L20 11z"/></svg>
+        <span>Mover</span>
+      </button>
+      <button class="sq-btn" id="tool-wall" title="Esticar Parede (Clique e arraste de uma ponta a outra)">
+        <svg viewBox="0 0 24 24"><path d="M4 20L20 4M4 4h4v4H4zM16 16h4v4h-4z"/></svg>
+        <span>Parede</span>
+      </button>
+      <button class="sq-btn" id="tool-door" title="Adicionar Porta">
+        <svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18"/><circle cx="15" cy="12" r="1"/></svg>
+        <span>Porta</span>
+      </button>
+      <button class="sq-btn" id="tool-prop" title="Móveis e Objetos">
+        <svg viewBox="0 0 24 24"><path d="M4 12h16v6H4zM6 8h12v4H6z"/></svg>
+        <span>Móvel</span>
+      </button>
+      <button class="sq-btn" id="tool-delete" title="Apagar Parede ou Objeto">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+        <span>Apagar</span>
+      </button>
+    </div>
+
+    <div class="toolbar-group">
+      <button class="pill-btn" id="btn-open-tokens">Tokens</button>
+      <button class="pill-btn" id="btn-open-map">Mapa & Paredes Auto</button>
+      <button class="pill-btn" id="btn-toggle-view">Visão: 3D</button>
+      <button class="pill-btn" id="btn-snap-grid">Grade: ON</button>
+    </div>
+
+    <div class="toolbar-group">
+      <button class="pill-btn" id="btn-open-sync">
+        <span class="status-dot" id="sync-dot"></span>
+        <span id="sync-label">Multi-PC</span>
+      </button>
+      <button class="pill-btn" id="btn-presentation">Apresentação</button>
+    </div>
+  </div>
+
+  <!-- Painel Direito: Ambiente & Câmera -->
+  <div id="right-panel">
+    <div>
+      <div class="panel-section-title">Horário / Iluminação</div>
+      <div class="grid-4">
+        <button class="mini-sq" data-time="dawn">Alvorada</button>
+        <button class="mini-sq active" data-time="day">Dia</button>
+        <button class="mini-sq" data-time="dusk">Tarde</button>
+        <button class="mini-sq" data-time="night">Noite</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="panel-section-title">Clima / Atmosfera</div>
+      <div class="grid-4">
+        <button class="mini-sq active" data-weather="clear">Limpo</button>
+        <button class="mini-sq" data-weather="fog">Neblina</button>
+        <button class="mini-sq" data-weather="rain">Chuva</button>
+        <button class="mini-sq" data-weather="horror">Terror</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="panel-section-title">
+        <span>Altura das Paredes</span>
+        <span id="wall-height-val">2.8m</span>
+      </div>
+      <div class="form-row">
+        <input type="range" id="wall-height-slider" min="0.4" max="4.5" step="0.2" value="2.8" />
+      </div>
+    </div>
+
+    <div>
+      <div class="panel-section-title">
+        <span>Dispositivos na Mesa</span>
+        <span id="device-count">1</span>
+      </div>
+      <div style="font-size:11px; color:var(--text-muted);" id="device-list-text">
+        Este dispositivo (Mestre)
+      </div>
+    </div>
+
+    <div style="display:flex; flex-direction:column; gap:6px;">
+      <button class="action-btn secondary" id="btn-sync-camera">Sincronizar Câmera p/ Telas</button>
+      <button class="action-btn secondary" id="btn-export-png">Exportar Cena 2D (PNG)</button>
+      <button class="action-btn danger" id="btn-clear-walls">Limpar Todas Paredes</button>
+    </div>
+  </div>
+
+  <!-- Modal: Biblioteca de Tokens -->
+  <div class="floating-modal" id="modal-tokens">
+    <div class="modal-header">
+      <h3>Pastas de Tokens</h3>
+      <button class="close-btn" data-close="modal-tokens">&times;</button>
+    </div>
+    <div class="folder-tabs" id="folder-tabs">
+      <button class="folder-tab active" data-folder="Jogadores">Jogadores</button>
+      <button class="folder-tab" data-folder="Criaturas">Criaturas</button>
+      <button class="folder-tab" data-folder="NPCs">NPCs</button>
+    </div>
+    <div class="form-row">
+      <label>Adicionar Token PNG/WebP na pasta atual:</label>
+      <input type="file" id="token-upload-input" accept="image/*" multiple style="font-size:11px; color:#cbd5e1;" />
+    </div>
+    <div class="form-row">
+      <label>Escala do Token ao inserir:</label>
+      <input type="range" id="token-scale-input" min="0.6" max="3.0" step="0.1" value="1.2" />
+    </div>
+    <div class="token-library-grid" id="token-library-grid"></div>
+  </div>
+
+  <!-- Modal: Mapa & Detecção Automática de Paredes -->
+  <div class="floating-modal" id="modal-map">
+    <div class="modal-header">
+      <h3>Mapa & Paredes Automáticas</h3>
+      <button class="close-btn" data-close="modal-map">&times;</button>
+    </div>
+    <div class="form-row">
+      <label>Baixar / Importar Imagem do Mapa (PNG/JPG):</label>
+      <input type="file" id="map-upload-input" accept="image/*" style="font-size:11px; color:#cbd5e1;" />
+    </div>
+    <div class="form-row">
+      <label>Modo de Detecção de Paredes:</label>
+      <select id="wall-detect-mode">
+        <option value="dark">Traços Escuros (Dungeon Scrawl / Planta)</option>
+        <option value="edge">Bordas & Alto Contraste (Mapas Coloridos)</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>Sensibilidade da Detecção: <span id="detect-thresh-val">65</span></label>
+      <input type="range" id="detect-thresh-slider" min="20" max="200" step="5" value="65" />
+    </div>
+    <div style="display:flex; gap:6px;">
+      <button class="action-btn" id="btn-redetect-walls" style="flex:1;">Detectar Paredes</button>
+      <button class="action-btn secondary" id="btn-remove-map">Remover Mapa</button>
+    </div>
+    <p style="font-size:11px; color:var(--text-muted); line-height:1.4;">
+      Ao carregar um mapa, o sistema identifica os traços contínuos automaticamente e cria paredes esticáveis em 2D e 3D.
+    </p>
+  </div>
+
+  <!-- Modal: Sincronização Multi-Dispositivo (Firebase) -->
+  <div class="floating-modal" id="modal-sync">
+    <div class="modal-header">
+      <h3>Sincronização Multi-Dispositivo</h3>
+      <button class="close-btn" data-close="modal-sync">&times;</button>
+    </div>
+    <div class="form-row">
+      <label>Nome da Sala / Campanha:</label>
+      <input type="text" id="room-id-input" value="euforia-mesa-01" />
+    </div>
+    <div class="form-row">
+      <label>URL do Firebase Realtime Database:</label>
+      <input type="text" id="firebase-url-input" placeholder="https://euforbia-mesa-default-rtdb.firebaseio.com" />
+    </div>
+    <div class="form-row">
+      <label>API Key do Firebase (opcional se modo teste):</label>
+      <input type="text" id="firebase-apikey-input" placeholder="AIzaSy..." />
+    </div>
+    <div style="display:flex; gap:6px;">
+      <button class="action-btn" id="btn-connect-firebase" style="flex:1;">Conectar Sala</button>
+      <button class="action-btn secondary" id="btn-copy-player-link">Copiar Link Jogador</button>
+    </div>
+    <p style="font-size:11px; color:var(--text-muted); line-height:1.4;">
+      Conecte o mesmo nome de sala em outro PC, tablet ou celular. Tudo (mapa, paredes esticadas, tokens 2D/3D e estados) aparece sincronizado em tempo real.
+    </p>
+  </div>
+
+  <!-- Menu Radial da Tecla TAB -->
+  <div id="radial-menu">
+    <div class="radial-center" id="radial-token-name">Token</div>
+    <button class="radial-item" style="left:50%; top:14px;" data-action="state:normal">Normal</button>
+    <button class="radial-item" style="left:84%; top:34%;" data-action="state:prone">Caído</button>
+    <button class="radial-item" style="left:86%; top:68%;" data-action="state:bloodied">Ferido</button>
+    <button class="radial-item" style="left:50%; top:246px;" data-action="state:hidden">Oculto</button>
+    <button class="radial-item" style="left:14%; top:68%;" data-action="anim:attack">Atacar</button>
+    <button class="radial-item" style="left:16%; top:34%;" data-action="anim:dodge">Esquivar</button>
+    <button class="radial-item" style="left:32%; top:18%;" data-action="anim:damage">Dano</button>
+    <button class="radial-item" style="left:68%; top:18%; border-color:#ef4444; color:#fca5a5;" data-action="delete">Remover</button>
+  </div>
+
+  <div id="wall-measure-badge">0.0m</div>
+
+  <div id="bottom-hud">
+    <span><strong>Tab:</strong> Menu Radial do Token (2D/3D)</span>
+    <span><strong>Parede:</strong> Clique e arraste para esticar</span>
+    <span><strong>Botão Direito / Espaço:</strong> Mover câmera</span>
+  </div>
+
+  <button class="pill-btn" id="exit-presentation-btn">Sair da Apresentação</button>
+
+  <script>
+    // =========================================================================
+    // ESTADO GLOBAL DA MESA (SINCRONIZÁVEL ENTRE DISPOSITIVOS)
+    // =========================================================================
+    const DEVICE_ID = 'dev_' + Math.random().toString(36).slice(2, 9);
+    const urlParams = new URLSearchParams(window.location.search);
+    const isPresentationParam = urlParams.get('view') === 'presentation';
+
+    const state = {
+      viewMode: '3d', // '3d' ou '2d'
+      activeTool: 'select', // 'select', 'wall', 'door', 'prop', 'delete'
+      snapToGrid: true,
+      gridSize: 1, // 1 metro = 1 unidade do mundo
+      worldSize: 40, // 40x40 metros
+      wallHeight: 2.8,
+      timeOfDay: 'day',
+      weather: 'clear',
+      mapImage: null, // DataURL otimizado
+      walls: [], // { id, x1, z1, x2, z2, height, thickness, type: 'wall'|'door' }
+      props: [], // { id, x, z, rot, kind }
+      tokens: [], // { id, name, folder, img, x, z, scale, rot, state: 'normal'|'prone'|'bloodied'|'hidden', anim: null, animTime: 0 }
+      selectedTokenId: null,
+      selectedWallId: null,
+      hoveredTokenId: null,
+      library: {
+        Jogadores: [],
+        Criaturas: [],
+        NPCs: []
+      },
+      activeFolder: 'Jogadores',
+      cameraTarget: { x: 0, z: 0, zoom2d: 26 }
+    };
+
+    // Tokens padrão em SVG DataURI para já começar pronto para testar
+    function makeDefaultTokenSVG(label, color1, color2) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="200" viewBox="0 0 160 200">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${color1}"/>
+            <stop offset="100%" stop-color="${color2}"/>
+          </linearGradient>
+        </defs>
+        <path d="M55 72 C55 42, 105 42, 105 72 C105 94, 92 104, 80 104 C68 104, 55 94, 55 72 Z" fill="#f1c29b" stroke="#1e1b18" stroke-width="4"/>
+        <path d="M52 66 C56 36, 106 36, 108 68 C100 54, 64 54, 52 66 Z" fill="#1e293b"/>
+        <path d="M36 196 L46 112 C48 102, 112 102, 114 112 L124 196 Z" fill="url(#g)" stroke="#111827" stroke-width="4"/>
+        <circle cx="71" cy="74" r="3" fill="#111"/>
+        <circle cx="89" cy="74" r="3" fill="#111"/>
+      </svg>`;
+      return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    }
+
+    state.library.Jogadores.push({
+      id: 'def_1',
+      name: 'Agente',
+      img: makeDefaultTokenSVG('Agente', '#2310c8', '#1e1b4b')
+    });
+    state.library.Criaturas.push({
+      id: 'def_2',
+      name: 'Entidade',
+      img: makeDefaultTokenSVG('Entidade', '#991b1b', '#450a0a')
+    });
+
+    // =========================================================================
+    // CACHE DE TEXTURAS E GEOMETRIAS (ANTI-TRAVAMENTO PARA QUALQUER PC)
+    // =========================================================================
+    const textureCache = new Map(); // imgSrc -> { image: HTMLImageElement, threeTex: THREE.Texture }
+
+    function getCachedMedia(src) {
+      if (!src) return null;
+      if (textureCache.has(src)) return textureCache.get(src);
+
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      const tex = new THREE.Texture(img);
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+
+      const entry = { image: img, threeTex: tex, loaded: false };
+      img.onload = () => {
+        entry.loaded = true;
+        tex.needsUpdate = true;
+        request2DRender();
+      };
+      img.src = src;
+      textureCache.set(src, entry);
+      return entry;
+    }
+
+    // Comprime imagens enviadas para não travar o PC nem estourar o Firebase
+    function compressImageFile(file, maxDim = 512, quality = 0.82) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) {
+                h = Math.round((h * maxDim) / w);
+                w = maxDim;
+              } else {
+                w = Math.round((w * maxDim) / h);
+                h = maxDim;
+              }
+            }
+            const c = document.createElement('canvas');
+            c.width = w;
+            c.height = h;
+            const ctx = c.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            const isPng = file.type === 'image/png' || file.type === 'image/webp';
+            resolve(isPng ? c.toDataURL('image/webp', quality) : c.toDataURL('image/jpeg', quality));
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // =========================================================================
+    // ENGINE 3D (THREE.JS OTIMIZADO — GEOMETRIAS COMPARTILHADAS & ZERO BASE NOS TOKENS)
+    // =========================================================================
+    const canvas3D = document.getElementById('canvas-3d');
+    const renderer = new THREE.WebGLRenderer({
+      canvas: canvas3D,
+      antialias: window.devicePixelRatio <= 1.5,
+      powerPreference: 'high-performance'
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = false; // Desabilitado para 60fps liso em qualquer notebook/PC
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0d14);
+
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 200);
+    camera.position.set(0, 16, 16);
+
+    const controls = new THREE.OrbitControls(camera, canvas3D);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.maxPolarAngle = Math.PI * 0.48;
+    controls.minDistance = 3;
+    controls.maxDistance = 55;
+    controls.mouseButtons = {
+      LEFT: null, // Botão esquerdo reservado para construir/esticar/mover tokens!
+      MIDDLE: THREE.MOUSE.DOLLY,
+      RIGHT: THREE.MOUSE.ROTATE
+    };
+
+    // Iluminação
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.78);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfff5e4, 0.75);
+    dirLight.position.set(12, 24, 10);
+    scene.add(dirLight);
+
+    // Piso e Grade 3D
+    const floorGeo = new THREE.PlaneGeometry(state.worldSize, state.worldSize);
+    const floorMat = new THREE.MeshLambertMaterial({ color: 0x161b26 });
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.name = 'floor';
+    scene.add(floorMesh);
+
+    const gridHelper = new THREE.GridHelper(state.worldSize, state.worldSize, 0x334155, 0x1e293b);
+    gridHelper.position.y = 0.005;
+    scene.add(gridHelper);
+
+    // Geometria unitária compartilhada para TODAS as paredes (zero alocação extra!)
+    const UNIT_BOX_GEO = new THREE.BoxGeometry(1, 1, 1);
+    const wallMaterial = new THREE.MeshLambertMaterial({ color: 0x64748b });
+    const wallSelectedMaterial = new THREE.MeshLambertMaterial({ color: 0xeab308 });
+    const doorMaterial = new THREE.MeshLambertMaterial({ color: 0x92400e });
+    const propMaterial = new THREE.MeshLambertMaterial({ color: 0x475569 });
+
+    // Preview reutilizável durante o "esticar parede" (NÃO cria mesh no mousemove!)
+    const wallPreviewMat = new THREE.MeshBasicMaterial({
+      color: 0x3b82f6,
+      transparent: true,
+      opacity: 0.55
+    });
+    const wallPreviewMesh = new THREE.Mesh(UNIT_BOX_GEO, wallPreviewMat);
+    wallPreviewMesh.visible = false;
+    scene.add(wallPreviewMesh);
+
+    // Grupos organizadores
+    const wallsGroup3D = new THREE.Group();
+    const propsGroup3D = new THREE.Group();
+    const tokensGroup3D = new THREE.Group();
+    const handlesGroup3D = new THREE.Group();
+    scene.add(wallsGroup3D, propsGroup3D, tokensGroup3D, handlesGroup3D);
+
+    const wallMeshMap = new Map();
+    const tokenMeshMap = new Map();
+    const propMeshMap = new Map();
+
+    // Sincroniza malhas 3D de paredes
+    function rebuildWalls3D() {
+      const activeIds = new Set(state.walls.map(w => w.id));
+      for (const [id, mesh] of wallMeshMap.entries()) {
+        if (!activeIds.has(id)) {
+          wallsGroup3D.remove(mesh);
+          wallMeshMap.delete(id);
+        }
+      }
+
+      for (const w of state.walls) {
+        let mesh = wallMeshMap.get(w.id);
+        if (!mesh) {
+          mesh = new THREE.Mesh(UNIT_BOX_GEO, w.type === 'door' ? doorMaterial : wallMaterial);
+          mesh.userData = { wallId: w.id };
+          wallsGroup3D.add(mesh);
+          wallMeshMap.set(w.id, mesh);
+        }
+        const dx = w.x2 - w.x1;
+        const dz = w.z2 - w.z1;
+        const len = Math.max(0.15, Math.hypot(dx, dz));
+        const angle = Math.atan2(dz, dx);
+        const h = w.height || state.wallHeight;
+        const thick = w.thickness || 0.22;
+
+        mesh.scale.set(len, h, thick);
+        mesh.position.set((w.x1 + w.x2) / 2, h / 2, (w.z1 + w.z2) / 2);
+        mesh.rotation.y = -angle;
+        mesh.material = (w.id === state.selectedWallId)
+          ? wallSelectedMaterial
+          : (w.type === 'door' ? doorMaterial : wallMaterial);
+      }
+
+      rebuildWallHandles3D();
+    }
+
+    // Alças nas pontas da parede selecionada para esticar depois de pronta
+    const handleGeo = new THREE.SphereGeometry(0.26, 12, 12);
+    const handleMat = new THREE.MeshBasicMaterial({ color: 0xeab308 });
+    const handleA = new THREE.Mesh(handleGeo, handleMat);
+    const handleB = new THREE.Mesh(handleGeo, handleMat);
+    handleA.userData = { handleEnd: 'A' };
+    handleB.userData = { handleEnd: 'B' };
+    handleA.visible = false;
+    handleB.visible = false;
+    handlesGroup3D.add(handleA, handleB);
+
+    function rebuildWallHandles3D() {
+      const w = state.walls.find(item => item.id === state.selectedWallId);
+      if (!w) {
+        handleA.visible = false;
+        handleB.visible = false;
+        return;
+      }
+      const h = (w.height || state.wallHeight) + 0.15;
+      handleA.position.set(w.x1, h, w.z1);
+      handleB.position.set(w.x2, h, w.z2);
+      handleA.visible = true;
+      handleB.visible = true;
+    }
+
+    // Sincroniza móveis/props 3D
+    function rebuildProps3D() {
+      const activeIds = new Set(state.props.map(p => p.id));
+      for (const [id, mesh] of propMeshMap.entries()) {
+        if (!activeIds.has(id)) {
+          propsGroup3D.remove(mesh);
+          propMeshMap.delete(id);
+        }
+      }
+      for (const p of state.props) {
+        let mesh = propMeshMap.get(p.id);
+        if (!mesh) {
+          mesh = new THREE.Mesh(UNIT_BOX_GEO, propMaterial);
+          mesh.userData = { propId: p.id };
+          propsGroup3D.add(mesh);
+          propMeshMap.set(p.id, mesh);
+        }
+        mesh.scale.set(1.6, 0.85, 0.9);
+        mesh.position.set(p.x, 0.425, p.z);
+        mesh.rotation.y = p.rot || 0;
+      }
+    }
+
+    // Sincroniza Tokens 3D — SEM NENHUMA BASE OU DISCO EMBAIXO!
+    const tokenPlaneGeo = new THREE.PlaneGeometry(1, 1.35);
+
+    function rebuildTokens3D() {
+      const activeIds = new Set(state.tokens.map(t => t.id));
+      for (const [id, mesh] of tokenMeshMap.entries()) {
+        if (!activeIds.has(id)) {
+          tokensGroup3D.remove(mesh);
+          mesh.material.dispose();
+          tokenMeshMap.delete(id);
+        }
+      }
+
+      for (const t of state.tokens) {
+        let mesh = tokenMeshMap.get(t.id);
+        const media = getCachedMedia(t.img);
+
+        if (!mesh) {
+          const mat = new THREE.MeshBasicMaterial({
+            map: media ? media.threeTex : null,
+            transparent: true,
+            alphaTest: 0.12,
+            side: THREE.DoubleSide
+          });
+          mesh = new THREE.Mesh(tokenPlaneGeo, mat);
+          mesh.userData = { tokenId: t.id };
+          tokensGroup3D.add(mesh);
+          tokenMeshMap.set(t.id, mesh);
+        }
+
+        if (media && mesh.material.map !== media.threeTex) {
+          mesh.material.map = media.threeTex;
+          mesh.material.needsUpdate = true;
+        }
+
+        // Estados visuais sem emojis ou bases
+        const isHidden = t.state === 'hidden';
+        if (isPresentationParam && isHidden) {
+          mesh.visible = false;
+        } else {
+          mesh.visible = true;
+          mesh.material.opacity = isHidden ? 0.42 : 1.0;
+        }
+
+        if (t.state === 'bloodied') {
+          mesh.material.color.setHex(0xff8888);
+        } else if (t.id === state.selectedTokenId && !isPresentationParam) {
+          mesh.material.color.setHex(0xfff3b0);
+        } else {
+          mesh.material.color.setHex(0xffffff);
+        }
+
+        const sc = t.scale || 1.2;
+        mesh.scale.set(sc, sc, sc);
+
+        // Posicionado diretamente no chão (y = 0), sem pedestal!
+        if (t.state === 'prone') {
+          mesh.rotation.set(-Math.PI / 2, 0, t.rot || 0);
+          mesh.position.set(t.x, 0.03, t.z);
+        } else {
+          mesh.rotation.set(0, t.rot || 0, 0);
+          mesh.position.set(t.x, (1.35 * sc) / 2, t.z);
+        }
+      }
+    }
+
+    // Atualiza imagem do mapa no chão 3D
+    function applyMapTexture() {
+      if (!state.mapImage) {
+        floorMat.map = null;
+        floorMat.color.setHex(0x161b26);
+        floorMat.needsUpdate = true;
+        request2DRender();
+        return;
+      }
+      const media = getCachedMedia(state.mapImage);
+      if (media) {
+        floorMat.map = media.threeTex;
+        floorMat.color.setHex(0xffffff);
+        floorMat.needsUpdate = true;
+      }
+      request2DRender();
+    }
+
+    // =========================================================================
+    // ENGINE 2D (CANVAS 2D COMPLETO — TOKENS 2D VISÍVEIS, SEM BORDA E SEM BASE)
+    // =========================================================================
+    const canvas2D = document.getElementById('canvas-2d');
+    const ctx2D = canvas2D.getContext('2d');
+    let needs2DRender = true;
+
+    function request2DRender() {
+      needs2DRender = true;
+    }
+
+    function resizeViewports() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+
+      canvas2D.width = w;
+      canvas2D.height = h;
+      request2DRender();
+    }
+    window.addEventListener('resize', resizeViewports);
+    resizeViewports();
+
+    function worldToScreen2D(wx, wz) {
+      const zoom = state.cameraTarget.zoom2d;
+      const cx = canvas2D.width / 2;
+      const cy = canvas2D.height / 2;
+      return {
+        x: cx + (wx - state.cameraTarget.x) * zoom,
+        y: cy + (wz - state.cameraTarget.z) * zoom
+      };
+    }
+
+    function screenToWorld2D(sx, sy) {
+      const zoom = state.cameraTarget.zoom2d;
+      const cx = canvas2D.width / 2;
+      const cy = canvas2D.height / 2;
+      return {
+        x: (sx - cx) / zoom + state.cameraTarget.x,
+        z: (sy - cy) / zoom + state.cameraTarget.z
+      };
+    }
+
+    let previewWall2D = null; // { x1, z1, x2, z2 }
+
+    function render2D() {
+      if (state.viewMode !== '2d') return;
+      const w = canvas2D.width;
+      const h = canvas2D.height;
+      const zoom = state.cameraTarget.zoom2d;
+
+      ctx2D.clearRect(0, 0, w, h);
+
+      // Fundo do mapa ou piso
+      const topLeft = worldToScreen2D(-state.worldSize / 2, -state.worldSize / 2);
+      const mapPxSize = state.worldSize * zoom;
+
+      if (state.mapImage) {
+        const media = getCachedMedia(state.mapImage);
+        if (media && media.loaded) {
+          ctx2D.drawImage(media.image, topLeft.x, topLeft.y, mapPxSize, mapPxSize);
+        } else {
+          ctx2D.fillStyle = '#161b26';
+          ctx2D.fillRect(topLeft.x, topLeft.y, mapPxSize, mapPxSize);
+        }
+      } else {
+        ctx2D.fillStyle = '#161b26';
+        ctx2D.fillRect(topLeft.x, topLeft.y, mapPxSize, mapPxSize);
+      }
+
+      // Grade 2D
+      if (state.snapToGrid && zoom >= 10) {
+        ctx2D.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx2D.lineWidth = 1;
+        ctx2D.beginPath();
+        const half = state.worldSize / 2;
+        for (let gx = -half; gx <= half; gx += state.gridSize) {
+          const p1 = worldToScreen2D(gx, -half);
+          const p2 = worldToScreen2D(gx, half);
+          ctx2D.moveTo(p1.x, p1.y);
+          ctx2D.lineTo(p2.x, p2.y);
+        }
+        for (let gz = -half; gz <= half; gz += state.gridSize) {
+          const p1 = worldToScreen2D(-half, gz);
+          const p2 = worldToScreen2D(half, gz);
+          ctx2D.moveTo(p1.x, p1.y);
+          ctx2D.lineTo(p2.x, p2.y);
+        }
+        ctx2D.stroke();
+      }
+
+      // Móveis / Props 2D
+      for (const p of state.props) {
+        const sp = worldToScreen2D(p.x, p.z);
+        ctx2D.save();
+        ctx2D.translate(sp.x, sp.y);
+        ctx2D.rotate(p.rot || 0);
+        ctx2D.fillStyle = '#475569';
+        ctx2D.fillRect(-0.8 * zoom, -0.45 * zoom, 1.6 * zoom, 0.9 * zoom);
+        ctx2D.restore();
+      }
+
+      // Paredes 2D
+      for (const wall of state.walls) {
+        const p1 = worldToScreen2D(wall.x1, wall.z1);
+        const p2 = worldToScreen2D(wall.x2, wall.z2);
+        ctx2D.save();
+        ctx2D.lineCap = 'round';
+        ctx2D.lineWidth = Math.max(3, (wall.thickness || 0.22) * zoom);
+        if (wall.id === state.selectedWallId) {
+          ctx2D.strokeStyle = '#eab308';
+        } else if (wall.type === 'door') {
+          ctx2D.strokeStyle = '#b45309';
+        } else {
+          ctx2D.strokeStyle = '#94a3b8';
+        }
+        ctx2D.beginPath();
+        ctx2D.moveTo(p1.x, p1.y);
+        ctx2D.lineTo(p2.x, p2.y);
+        ctx2D.stroke();
+
+        // Alças de esticar nas pontas se selecionada
+        if (wall.id === state.selectedWallId && !isPresentationParam) {
+          ctx2D.fillStyle = '#eab308';
+          ctx2D.beginPath();
+          ctx2D.arc(p1.x, p1.y, 6, 0, Math.PI * 2);
+          ctx2D.arc(p2.x, p2.y, 6, 0, Math.PI * 2);
+          ctx2D.fill();
+        }
+        ctx2D.restore();
+      }
+
+      // Preview de parede sendo esticada no 2D
+      if (previewWall2D) {
+        const p1 = worldToScreen2D(previewWall2D.x1, previewWall2D.z1);
+        const p2 = worldToScreen2D(previewWall2D.x2, previewWall2D.z2);
+        ctx2D.save();
+        ctx2D.strokeStyle = '#3b82f6';
+        ctx2D.lineWidth = Math.max(4, 0.22 * zoom);
+        ctx2D.setLineDash([6, 4]);
+        ctx2D.beginPath();
+        ctx2D.moveTo(p1.x, p1.y);
+        ctx2D.lineTo(p2.x, p2.y);
+        ctx2D.stroke();
+        ctx2D.restore();
+      }
+
+      // TOKENS 2D — APARECEM CLARAMENTE, SEM BORDA CIRCULAR E SEM BASE EMBAIXO!
+      for (const t of state.tokens) {
+        const isHidden = t.state === 'hidden';
+        if (isPresentationParam && isHidden) continue;
+
+        const sp = worldToScreen2D(t.x, t.z);
+        const sizePx = (t.scale || 1.2) * zoom * 1.15;
+
+        ctx2D.save();
+        ctx2D.translate(sp.x, sp.y);
+        if (t.state === 'prone') {
+          ctx2D.rotate(Math.PI / 2);
+        } else if (t.rot) {
+          ctx2D.rotate(t.rot);
+        }
+
+        // Deslocamento de animação no 2D também!
+        if (t._animOffset) {
+          ctx2D.translate(t._animOffset.x * zoom, t._animOffset.z * zoom);
+        }
+
+        ctx2D.globalAlpha = isHidden ? 0.42 : 1.0;
+
+        const media = getCachedMedia(t.img);
+        if (media && media.loaded) {
+          const aspect = (media.image.naturalWidth || 1) / (media.image.naturalHeight || 1);
+          let drawW = sizePx;
+          let drawH = sizePx;
+          if (aspect < 1) {
+            drawW = sizePx * aspect;
+          } else {
+            drawH = sizePx / aspect;
+          }
+          ctx2D.drawImage(media.image, -drawW / 2, -drawH / 2, drawW, drawH);
+
+          if (t.state === 'bloodied') {
+            ctx2D.fillStyle = 'rgba(220, 38, 38, 0.28)';
+            ctx2D.fillRect(-drawW / 2, -drawH / 2, drawW, drawH);
+          }
+        } else {
+          // Placeholder limpo enquanto a imagem carrega (sem aro circular)
+          ctx2D.fillStyle = '#2310c8';
+          ctx2D.fillRect(-sizePx * 0.35, -sizePx * 0.45, sizePx * 0.7, sizePx * 0.9);
+        }
+
+        // Indicador sutil de seleção apenas para o Mestre (sem círculo de base)
+        if (t.id === state.selectedTokenId && !isPresentationParam) {
+          ctx2D.strokeStyle = '#eab308';
+          ctx2D.lineWidth = 2;
+          const b = sizePx * 0.52;
+          const c = 8;
+          ctx2D.beginPath();
+          ctx2D.moveTo(-b, -b + c); ctx2D.lineTo(-b, -b); ctx2D.lineTo(-b + c, -b);
+          ctx2D.moveTo(b - c, -b); ctx2D.lineTo(b, -b); ctx2D.lineTo(b, -b + c);
+          ctx2D.moveTo(-b, b - c); ctx2D.lineTo(-b, b); ctx2D.lineTo(-b + c, b);
+          ctx2D.moveTo(b - c, b); ctx2D.lineTo(b, b); ctx2D.lineTo(b, b - c);
+          ctx2D.stroke();
+        }
+
+        ctx2D.restore();
+      }
+
+      // Filtro de iluminação/horário no 2D
+      if (state.timeOfDay === 'night') {
+        ctx2D.fillStyle = 'rgba(5, 10, 28, 0.45)';
+        ctx2D.fillRect(0, 0, w, h);
+      } else if (state.timeOfDay === 'dusk') {
+        ctx2D.fillStyle = 'rgba(180, 83, 9, 0.16)';
+        ctx2D.fillRect(0, 0, w, h);
+      } else if (state.weather === 'horror') {
+        ctx2D.fillStyle = 'rgba(69, 10, 10, 0.24)';
+        ctx2D.fillRect(0, 0, w, h);
+      }
+    }
+
+    // =========================================================================
+    // DETECTOR AUTOMÁTICO DE PAREDES AO IMPORTAR / BAIXAR UM MAPA
+    // =========================================================================
+    function autoDetectWallsFromMap(imageDataUrl) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          // Analisa em grade 160x160 (ultra-rápido, <10ms, zero travamento)
+          const N = 160;
+          const off = document.createElement('canvas');
+          off.width = N;
+          off.height = N;
+          const octx = off.getContext('2d');
+          octx.drawImage(img, 0, 0, N, N);
+          const data = octx.getImageData(0, 0, N, N).data;
+
+          const mode = document.getElementById('wall-detect-mode').value;
+          const thresh = parseInt(document.getElementById('detect-thresh-slider').value, 10);
+
+          const lum = new Float32Array(N * N);
+          for (let i = 0; i < N * N; i++) {
+            const r = data[i * 4];
+            const g = data[i * 4 + 1];
+            const b = data[i * 4 + 2];
+            const a = data[i * 4 + 3];
+            lum[i] = a < 50 ? 255 : (0.299 * r + 0.587 * g + 0.114 * b);
+          }
+
+          const mask = new Uint8Array(N * N);
+          for (let y = 1; y < N - 1; y++) {
+            for (let x = 1; x < N - 1; x++) {
+              const idx = y * N + x;
+              if (mode === 'dark') {
+                // Traços escuros de parede
+                if (lum[idx] < thresh) mask[idx] = 1;
+              } else {
+                // Gradiente Sobel simplificado para mapas coloridos
+                const gx = Math.abs(lum[idx + 1] - lum[idx - 1]);
+                const gy = Math.abs(lum[idx + N] - lum[idx - N]);
+                if (gx + gy > thresh * 1.4) mask[idx] = 1;
+              }
+            }
+          }
+
+          const detected = [];
+          const cellToWorld = (c) => ((c / N) - 0.5) * state.worldSize;
+          const minRun = 5; // Ignora ruído pequeno
+
+          // Varredura Horizontal para extrair segmentos contínuos
+          for (let y = 2; y < N - 2; y += 2) {
+            let runStart = -1;
+            for (let x = 1; x < N; x++) {
+              const isWall = mask[y * N + x] === 1;
+              if (isWall && runStart === -1) {
+                runStart = x;
+              } else if (!isWall && runStart !== -1) {
+                if (x - runStart >= minRun) {
+                  detected.push({
+                    id: 'w_' + Math.random().toString(36).slice(2, 9),
+                    x1: Number(cellToWorld(runStart).toFixed(2)),
+                    z1: Number(cellToWorld(y).toFixed(2)),
+                    x2: Number(cellToWorld(x - 1).toFixed(2)),
+                    z2: Number(cellToWorld(y).toFixed(2)),
+                    height: state.wallHeight,
+                    thickness: 0.22,
+                    type: 'wall'
+                  });
+                }
+                runStart = -1;
+              }
+            }
+          }
+
+          // Varredura Vertical para extrair segmentos contínuos
+          for (let x = 2; x < N - 2; x += 2) {
+            let runStart = -1;
+            for (let y = 1; y < N; y++) {
+              const isWall = mask[y * N + x] === 1;
+              if (isWall && runStart === -1) {
+                runStart = y;
+              } else if (!isWall && runStart !== -1) {
+                if (y - runStart >= minRun) {
+                  detected.push({
+                    id: 'w_' + Math.random().toString(36).slice(2, 9),
+                    x1: Number(cellToWorld(x).toFixed(2)),
+                    z1: Number(cellToWorld(runStart).toFixed(2)),
+                    x2: Number(cellToWorld(x).toFixed(2)),
+                    z2: Number(cellToWorld(y - 1).toFixed(2)),
+                    height: state.wallHeight,
+                    thickness: 0.22,
+                    type: 'wall'
+                  });
+                }
+                runStart = -1;
+              }
+            }
+          }
+
+          // Limita a 260 segmentos principais para manter 60fps garantido em qualquer PC
+          resolve(detected.slice(0, 260));
+        };
+        img.src = imageDataUrl;
+      });
+    }
+
+    // =========================================================================
+    // INTERAÇÃO: ESTICAR PAREDES, ARRASTAR TOKENS E PONTAS DE PAREDE (2D & 3D)
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+    let interactionState = {
+      mode: null, // 'draw-wall', 'stretch-wall-end', 'drag-token', 'pan-2d'
+      startWorld: null,
+      wallEnd: null,
+      targetId: null,
+      panStartScreen: null,
+      panStartCam: null
+    };
+
+    const measureBadge = document.getElementById('wall-measure-badge');
+
+    function snapCoord(val) {
+      if (!state.snapToGrid) return Number(val.toFixed(2));
+      const step = state.gridSize / 2; // Snap a cada 0.5m para precisão
+      return Math.round(val / step) * step;
+    }
+
+    function getWorldPointFromEvent(clientX, clientY) {
+      if (state.viewMode === '2d') {
+        return screenToWorld2D(clientX, clientY);
+      }
+      pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+      pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointerNDC, camera);
+      const hit = new THREE.Vector3();
+      raycaster.ray.intersectPlane(groundPlane, hit);
+      return { x: hit.x, z: hit.z };
+    }
+
+    function findTokenAt2D(wx, wz) {
+      for (let i = state.tokens.length - 1; i >= 0; i--) {
+        const t = state.tokens[i];
+        const r = (t.scale || 1.2) * 0.6;
+        if (Math.hypot(wx - t.x, wz - t.z) <= r) return t;
+      }
+      return null;
+    }
+
+    function distToSegment(px, pz, x1, z1, x2, z2) {
+      const l2 = (x2 - x1) ** 2 + (z2 - z1) ** 2;
+      if (l2 === 0) return Math.hypot(px - x1, pz - z1);
+      let t = ((px - x1) * (x2 - x1) + (pz - z1) * (z2 - z1)) / l2;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(px - (x1 + t * (x2 - x1)), pz - (z1 + t * (z2 - z1)));
+    }
+
+    function findWallAt2D(wx, wz) {
+      for (let i = state.walls.length - 1; i >= 0; i--) {
+        const w = state.walls[i];
+        if (distToSegment(wx, wz, w.x1, w.z1, w.x2, w.z2) <= 0.35) return w;
+      }
+      return null;
+    }
+
+    function onPointerDown(e) {
+      if (isPresentationParam) return;
+      if (e.target !== canvas3D && e.target !== canvas2D) return;
+      hideRadialMenu();
+
+      // Botão direito ou botão do meio no 2D faz Pan
+      if (e.button === 2 || e.button === 1) {
+        if (state.viewMode === '2d') {
+          interactionState.mode = 'pan-2d';
+          interactionState.panStartScreen = { x: e.clientX, y: e.clientY };
+          interactionState.panStartCam = { x: state.cameraTarget.x, z: state.cameraTarget.z };
+        }
+        return;
+      }
+
+      if (e.button !== 0) return;
+
+      const worldPt = getWorldPointFromEvent(e.clientX, e.clientY);
+
+      // FERRAMENTA PAREDE / PORTA: Inicia o "esticar parede"
+      if (state.activeTool === 'wall' || state.activeTool === 'door') {
+        const sx = snapCoord(worldPt.x);
+        const sz = snapCoord(worldPt.z);
+        interactionState.mode = 'draw-wall';
+        interactionState.startWorld = { x: sx, z: sz };
+        previewWall2D = { x1: sx, z1: sz, x2: sx, z2: sz };
+
+        wallPreviewMesh.visible = (state.viewMode === '3d');
+        wallPreviewMesh.scale.set(0.2, state.wallHeight, 0.22);
+        wallPreviewMesh.position.set(sx, state.wallHeight / 2, sz);
+        return;
+      }
+
+      // FERRAMENTA MÓVEL
+      if (state.activeTool === 'prop') {
+        state.props.push({
+          id: 'p_' + Math.random().toString(36).slice(2, 9),
+          x: snapCoord(worldPt.x),
+          z: snapCoord(worldPt.z),
+          rot: 0,
+          kind: 'table'
+        });
+        rebuildProps3D();
+        request2DRender();
+        broadcastState();
+        return;
+      }
+
+      // FERRAMENTA SELECIONAR / MOVER / ESTICAR PONTAS
+      if (state.viewMode === '3d') {
+        pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+        pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(pointerNDC, camera);
+
+        // 1. Verifica alças de esticar parede selecionada
+        if (state.selectedWallId && handleA.visible) {
+          const hitHandles = raycaster.intersectObjects([handleA, handleB]);
+          if (hitHandles.length > 0) {
+            interactionState.mode = 'stretch-wall-end';
+            interactionState.targetId = state.selectedWallId;
+            interactionState.wallEnd = hitHandles[0].object.userData.handleEnd;
+            return;
+          }
+        }
+
+        // 2. Verifica Tokens 3D
+        const hitTokens = raycaster.intersectObjects(tokensGroup3D.children);
+        if (hitTokens.length > 0) {
+          const tid = hitTokens[0].object.userData.tokenId;
+          if (state.activeTool === 'delete') {
+            state.tokens = state.tokens.filter(t => t.id !== tid);
+            rebuildTokens3D();
+            broadcastState();
+            return;
+          }
+          state.selectedTokenId = tid;
+          state.selectedWallId = null;
+          interactionState.mode = 'drag-token';
+          interactionState.targetId = tid;
+          rebuildTokens3D();
+          rebuildWalls3D();
+          return;
+        }
+
+        // 3. Verifica Paredes 3D
+        const hitWalls = raycaster.intersectObjects(wallsGroup3D.children);
+        if (hitWalls.length > 0) {
+          const wid = hitWalls[0].object.userData.wallId;
+          if (state.activeTool === 'delete') {
+            state.walls = state.walls.filter(w => w.id !== wid);
+            if (state.selectedWallId === wid) state.selectedWallId = null;
+            rebuildWalls3D();
+            broadcastState();
+            return;
+          }
+          state.selectedWallId = wid;
+          state.selectedTokenId = null;
+          rebuildWalls3D();
+          rebuildTokens3D();
+          return;
+        }
+
+        state.selectedTokenId = null;
+        state.selectedWallId = null;
+        rebuildWalls3D();
+        rebuildTokens3D();
+      } else {
+        // MODO 2D
+        // 1. Alças da parede selecionada
+        if (state.selectedWallId) {
+          const sw = state.walls.find(w => w.id === state.selectedWallId);
+          if (sw) {
+            if (Math.hypot(worldPt.x - sw.x1, worldPt.z - sw.z1) <= 0.45) {
+              interactionState.mode = 'stretch-wall-end';
+              interactionState.targetId = sw.id;
+              interactionState.wallEnd = 'A';
+              return;
+            }
+            if (Math.hypot(worldPt.x - sw.x2, worldPt.z - sw.z2) <= 0.45) {
+              interactionState.mode = 'stretch-wall-end';
+              interactionState.targetId = sw.id;
+              interactionState.wallEnd = 'B';
+              return;
+            }
+          }
+        }
+
+        // 2. Tokens 2D
+        const hitTok = findTokenAt2D(worldPt.x, worldPt.z);
+        if (hitTok) {
+          if (state.activeTool === 'delete') {
+            state.tokens = state.tokens.filter(t => t.id !== hitTok.id);
+            rebuildTokens3D();
+            request2DRender();
+            broadcastState();
+            return;
+          }
+          state.selectedTokenId = hitTok.id;
+          state.selectedWallId = null;
+          interactionState.mode = 'drag-token';
+          interactionState.targetId = hitTok.id;
+          request2DRender();
+          return;
+        }
+
+        // 3. Paredes 2D
+        const hitWall = findWallAt2D(worldPt.x, worldPt.z);
+        if (hitWall) {
+          if (state.activeTool === 'delete') {
+            state.walls = state.walls.filter(w => w.id !== hitWall.id);
+            if (state.selectedWallId === hitWall.id) state.selectedWallId = null;
+            rebuildWalls3D();
+            request2DRender();
+            broadcastState();
+            return;
+          }
+          state.selectedWallId = hitWall.id;
+          state.selectedTokenId = null;
+          request2DRender();
+          return;
+        }
+
+        state.selectedTokenId = null;
+        state.selectedWallId = null;
+        request2DRender();
+      }
+    }
+
+    function onPointerMove(e) {
+      // Atualiza hover de token para a tecla TAB funcionar mesmo só passando o mouse!
+      if (!interactionState.mode && !isPresentationParam) {
+        if (state.viewMode === '2d') {
+          const wp = screenToWorld2D(e.clientX, e.clientY);
+          const ht = findTokenAt2D(wp.x, wp.z);
+          state.hoveredTokenId = ht ? ht.id : null;
+        } else if (e.target === canvas3D) {
+          pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+          pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+          raycaster.setFromCamera(pointerNDC, camera);
+          const hits = raycaster.intersectObjects(tokensGroup3D.children);
+          state.hoveredTokenId = hits.length > 0 ? hits[0].object.userData.tokenId : null;
+        }
+      }
+
+      if (!interactionState.mode) return;
+
+      if (interactionState.mode === 'pan-2d') {
+        const zoom = state.cameraTarget.zoom2d;
+        const dx = (e.clientX - interactionState.panStartScreen.x) / zoom;
+        const dz = (e.clientY - interactionState.panStartScreen.y) / zoom;
+        state.cameraTarget.x = interactionState.panStartCam.x - dx;
+        state.cameraTarget.z = interactionState.panStartCam.z - dz;
+        request2DRender();
+        return;
+      }
+
+      const worldPt = getWorldPointFromEvent(e.clientX, e.clientY);
+      const sx = snapCoord(worldPt.x);
+      const sz = snapCoord(worldPt.z);
+
+      // ESTICANDO PAREDE NOVA EM TEMPO REAL (ZERO ALOCAÇÃO — 60 FPS)
+      if (interactionState.mode === 'draw-wall') {
+        const x1 = interactionState.startWorld.x;
+        const z1 = interactionState.startWorld.z;
+        const dx = sx - x1;
+        const dz = sz - z1;
+        const len = Math.hypot(dx, dz);
+
+        previewWall2D = { x1, z1, x2: sx, z2: sz };
+
+        if (state.viewMode === '3d') {
+          const angle = Math.atan2(dz, dx);
+          wallPreviewMesh.visible = true;
+          wallPreviewMesh.scale.set(Math.max(0.15, len), state.wallHeight, 0.22);
+          wallPreviewMesh.position.set((x1 + sx) / 2, state.wallHeight / 2, (z1 + sz) / 2);
+          wallPreviewMesh.rotation.y = -angle;
+        } else {
+          request2DRender();
+        }
+
+        measureBadge.style.display = 'block';
+        measureBadge.style.left = (e.clientX + 14) + 'px';
+        measureBadge.style.top = (e.clientY - 10) + 'px';
+        measureBadge.textContent = len.toFixed(1) + 'm';
+        return;
+      }
+
+      // ESTICANDO PONTA DE PAREDE JÁ EXISTENTE
+      if (interactionState.mode === 'stretch-wall-end') {
+        const w = state.walls.find(item => item.id === interactionState.targetId);
+        if (w) {
+          if (interactionState.wallEnd === 'A') {
+            w.x1 = sx;
+            w.z1 = sz;
+          } else {
+            w.x2 = sx;
+            w.z2 = sz;
+          }
+          if (state.viewMode === '3d') rebuildWalls3D();
+          else request2DRender();
+        }
+        return;
+      }
+
+      // ARRASTANDO TOKEN
+      if (interactionState.mode === 'drag-token') {
+        const tok = state.tokens.find(t => t.id === interactionState.targetId);
+        if (tok) {
+          tok.x = sx;
+          tok.z = sz;
+          if (state.viewMode === '3d') rebuildTokens3D();
+          else request2DRender();
+        }
+      }
+    }
+
+    function onPointerUp() {
+      if (!interactionState.mode) return;
+      const mode = interactionState.mode;
+      interactionState.mode = null;
+      measureBadge.style.display = 'none';
+
+      if (mode === 'draw-wall') {
+        wallPreviewMesh.visible = false;
+        if (previewWall2D) {
+          const len = Math.hypot(previewWall2D.x2 - previewWall2D.x1, previewWall2D.z2 - previewWall2D.z1);
+          if (len >= 0.25) {
+            const newWall = {
+              id: 'w_' + Math.random().toString(36).slice(2, 9),
+              x1: previewWall2D.x1,
+              z1: previewWall2D.z1,
+              x2: previewWall2D.x2,
+              z2: previewWall2D.z2,
+              height: state.wallHeight,
+              thickness: 0.22,
+              type: state.activeTool === 'door' ? 'door' : 'wall'
+            };
+            state.walls.push(newWall);
+            state.selectedWallId = newWall.id;
+            rebuildWalls3D();
+            request2DRender();
+            broadcastState();
+          }
+          previewWall2D = null;
+        }
+      } else if (mode === 'stretch-wall-end' || mode === 'drag-token') {
+        rebuildWalls3D();
+        rebuildTokens3D();
+        request2DRender();
+        broadcastState();
+      }
+    }
+
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('contextmenu', e => e.preventDefault());
+
+    // Zoom no 2D com scroll do mouse
+    canvas2D.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
+      state.cameraTarget.zoom2d = Math.max(8, Math.min(90, state.cameraTarget.zoom2d * factor));
+      request2DRender();
+    }, { passive: false });
+
+    // =========================================================================
+    // TECLA TAB: MENU RADIAL DO TOKEN (FUNCIONA EM 2D E EM 3D!)
+    // =========================================================================
+    const radialMenu = document.getElementById('radial-menu');
+    const radialTokenName = document.getElementById('radial-token-name');
+    let radialTargetTokenId = null;
+
+    function getTokenScreenPosition(tok) {
+      if (state.viewMode === '2d') {
+        return worldToScreen2D(tok.x, tok.z);
+      }
+      const vec = new THREE.Vector3(tok.x, (tok.scale || 1.2) * 0.7, tok.z);
+      vec.project(camera);
+      return {
+        x: (vec.x * 0.5 + 0.5) * window.innerWidth,
+        y: (-vec.y * 0.5 + 0.5) * window.innerHeight
+      };
+    }
+
+    function openRadialMenuForToken(tok) {
+      if (!tok) return;
+      radialTargetTokenId = tok.id;
+      state.selectedTokenId = tok.id;
+      rebuildTokens3D();
+      request2DRender();
+
+      const pos = getTokenScreenPosition(tok);
+      const clampedX = Math.max(140, Math.min(window.innerWidth - 140, pos.x));
+      const clampedY = Math.max(140, Math.min(window.innerHeight - 140, pos.y));
+
+      radialMenu.style.left = clampedX + 'px';
+      radialMenu.style.top = clampedY + 'px';
+      radialTokenName.textContent = tok.name || 'Token';
+
+      radialMenu.querySelectorAll('.radial-item').forEach(btn => {
+        const act = btn.dataset.action;
+        btn.classList.toggle('active-state', act === 'state:' + (tok.state || 'normal'));
+      });
+
+      radialMenu.classList.add('visible');
+    }
+
+    function hideRadialMenu() {
+      radialMenu.classList.remove('visible');
+      radialTargetTokenId = null;
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') {
+        e.preventDefault(); // Impede o navegador de roubar foco!
+        if (radialMenu.classList.contains('visible')) {
+          hideRadialMenu();
+          return;
+        }
+        const targetId = state.hoveredTokenId || state.selectedTokenId || (state.tokens[0] && state.tokens[0].id);
+        const tok = state.tokens.find(t => t.id === targetId);
+        if (tok) {
+          openRadialMenuForToken(tok);
+        }
+      } else if (e.key === 'Escape') {
+        hideRadialMenu();
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (document.activeElement.tagName === 'INPUT') return;
+        if (state.selectedWallId) {
+          state.walls = state.walls.filter(w => w.id !== state.selectedWallId);
+          state.selectedWallId = null;
+          rebuildWalls3D();
+          request2DRender();
+          broadcastState();
+        } else if (state.selectedTokenId) {
+          state.tokens = state.tokens.filter(t => t.id !== state.selectedTokenId);
+          state.selectedTokenId = null;
+          rebuildTokens3D();
+          request2DRender();
+          broadcastState();
+        }
+      }
+    });
+
+    radialMenu.querySelectorAll('.radial-item').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const tok = state.tokens.find(t => t.id === radialTargetTokenId);
+        if (!tok) return;
+
+        const [kind, val] = btn.dataset.action.split(':');
+        if (kind === 'state') {
+          tok.state = val;
+        } else if (kind === 'anim') {
+          tok.anim = val;
+          tok.animTime = performance.now();
+        } else if (kind === 'delete') {
+          state.tokens = state.tokens.filter(t => t.id !== tok.id);
+          state.selectedTokenId = null;
+        }
+
+        hideRadialMenu();
+        rebuildTokens3D();
+        request2DRender();
+        broadcastState();
+      });
+    });
+
+    // =========================================================================
+    // SINCRONIZAÇÃO MULTI-DISPOSITIVO (FIREBASE REALTIME DB + BROADCASTCHANNEL)
+    // =========================================================================
+    let db = null;
+    let roomRef = null;
+    let presenceRef = null;
+    let isApplyingRemote = false;
+
+    const localChannel = new BroadcastChannel('euforbia_vtt_sync');
+    localChannel.onmessage = (ev) => {
+      if (ev.data && ev.data.sender !== DEVICE_ID) {
+        applyRemotePayload(ev.data.payload);
+      }
+    };
+
+    function getSerializableState() {
+      return {
+        walls: state.walls,
+        props: state.props,
+        tokens: state.tokens.map(t => ({
+          id: t.id,
+          name: t.name,
+          folder: t.folder,
+          img: t.img,
+          x: t.x,
+          z: t.z,
+          scale: t.scale,
+          rot: t.rot,
+          state: t.state,
+          anim: t.anim,
+          animTime: t.animTime
+        })),
+        mapImage: state.mapImage,
+        timeOfDay: state.timeOfDay,
+        weather: state.weather,
+        wallHeight: state.wallHeight,
+        cameraTarget: state.cameraTarget,
+        updatedBy: DEVICE_ID,
+        ts: Date.now()
+      };
+    }
+
+    function broadcastState() {
+      if (isApplyingRemote) return;
+      const payload = getSerializableState();
+      localChannel.postMessage({ sender: DEVICE_ID, payload });
+
+      if (roomRef) {
+        roomRef.child('scene').set(payload).catch(() => {});
+      }
+    }
+
+    function applyRemotePayload(payload) {
+      if (!payload || payload.updatedBy === DEVICE_ID) return;
+      isApplyingRemote = true;
+
+      state.walls = payload.walls || [];
+      state.props = payload.props || [];
+      state.tokens = payload.tokens || [];
+      state.timeOfDay = payload.timeOfDay || 'day';
+      state.weather = payload.weather || 'clear';
+      state.wallHeight = payload.wallHeight || 2.8;
+
+      if (payload.mapImage !== state.mapImage) {
+        state.mapImage = payload.mapImage || null;
+        applyMapTexture();
+      }
+
+      if (isPresentationParam && payload.cameraTarget) {
+        state.cameraTarget = payload.cameraTarget;
+        camera.position.set(payload.cameraTarget.x, 16, payload.cameraTarget.z + 16);
+        controls.target.set(payload.cameraTarget.x, 0, payload.cameraTarget.z);
+      }
+
+      applyEnvironment();
+      rebuildWalls3D();
+      rebuildProps3D();
+      rebuildTokens3D();
+      request2DRender();
+
+      isApplyingRemote = false;
+    }
+
+    function connectFirebaseRoom(dbUrl, apiKey, roomName) {
+      if (!dbUrl) return;
+      try {
+        if (!firebase.apps.length) {
+          firebase.initializeApp({
+            apiKey: apiKey || 'AIzaSyDummyKeyForPublicRTDB',
+            databaseURL: dbUrl.trim()
+          });
+        }
+        db = firebase.database();
+        roomRef = db.ref('rooms/' + (roomName || 'euforia-mesa-01'));
+
+        // Monitora conexão e presença de múltiplos dispositivos
+        const connectedRef = db.ref('.info/connected');
+        connectedRef.on('value', (snap) => {
+          const online = snap.val() === true;
+          document.getElementById('sync-dot').classList.toggle('online', online);
+          document.getElementById('sync-label').textContent = online ? 'Online' : 'Offline';
+
+          if (online) {
+            presenceRef = roomRef.child('devices/' + DEVICE_ID);
+            presenceRef.onDisconnect().remove();
+            presenceRef.set({
+              role: isPresentationParam ? 'Tela Jogadores' : 'Mestre',
+              joinedAt: Date.now()
+            });
+          }
+        });
+
+        roomRef.child('devices').on('value', (snap) => {
+          const devs = snap.val() || {};
+          const list = Object.values(devs);
+          document.getElementById('device-count').textContent = list.length;
+          document.getElementById('device-list-text').textContent =
+            list.map(d => d.role).join(' • ') || 'Nenhum conectado';
+        });
+
+        // Escuta alterações de outros dispositivos em tempo real
+        roomRef.child('scene').on('value', (snap) => {
+          const val = snap.val();
+          if (val) applyRemotePayload(val);
+        });
+
+        localStorage.setItem('euforbia_fb_url', dbUrl.trim());
+        localStorage.setItem('euforbia_fb_key', apiKey || '');
+        localStorage.setItem('euforbia_room', roomName || 'euforia-mesa-01');
+      } catch (err) {
+        alert('Erro ao conectar no Firebase: ' + err.message);
+      }
+    }
+
+    // =========================================================================
+    // CONTROLES DE UI, FERRAMENTAS, BIBLIOTECA E AMBIENTE
+    // =========================================================================
+    function setTool(toolName) {
+      state.activeTool = toolName;
+      document.querySelectorAll('#top-bar .sq-btn').forEach(b => b.classList.remove('active'));
+      const btn = document.getElementById('tool-' + toolName);
+      if (btn) btn.classList.add('active');
+    }
+
+    ['select', 'wall', 'door', 'prop', 'delete'].forEach(t => {
+      document.getElementById('tool-' + t).addEventListener('click', () => setTool(t));
+    });
+
+    // Alternar 3D <-> 2D
+    const btnToggleView = document.getElementById('btn-toggle-view');
+    btnToggleView.addEventListener('click', () => {
+      state.viewMode = state.viewMode === '3d' ? '2d' : '3d';
+      btnToggleView.textContent = 'Visão: ' + state.viewMode.toUpperCase();
+      if (state.viewMode === '2d') {
+        canvas3D.style.display = 'none';
+        canvas2D.style.display = 'block';
+        request2DRender();
+      } else {
+        canvas2D.style.display = 'none';
+        canvas3D.style.display = 'block';
+        rebuildWalls3D();
+        rebuildTokens3D();
+      }
+    });
+
+    // Snap Grade
+    const btnSnapGrid = document.getElementById('btn-snap-grid');
+    btnSnapGrid.addEventListener('click', () => {
+      state.snapToGrid = !state.snapToGrid;
+      btnSnapGrid.textContent = 'Grade: ' + (state.snapToGrid ? 'ON' : 'OFF');
+      gridHelper.visible = state.snapToGrid;
+      request2DRender();
+    });
+
+    // Modais
+    function toggleModal(id) {
+      document.querySelectorAll('.floating-modal').forEach(m => {
+        if (m.id !== id) m.classList.remove('open');
+      });
+      document.getElementById(id).classList.toggle('open');
+    }
+
+    document.getElementById('btn-open-tokens').addEventListener('click', () => toggleModal('modal-tokens'));
+    document.getElementById('btn-open-map').addEventListener('click', () => toggleModal('modal-map'));
+    document.getElementById('btn-open-sync').addEventListener('click', () => toggleModal('modal-sync'));
+    document.querySelectorAll('.close-btn').forEach(b => {
+      b.addEventListener('click', () => document.getElementById(b.dataset.close).classList.remove('open'));
+    });
+
+    // Biblioteca de Tokens
+    function renderTokenLibrary() {
+      const grid = document.getElementById('token-library-grid');
+      grid.innerHTML = '';
+      const list = state.library[state.activeFolder] || [];
+      list.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'token-card';
+        card.innerHTML = `<img src="${item.img}" alt="${item.name}"><span>${item.name}</span>`;
+        card.addEventListener('click', () => {
+          const scaleVal = parseFloat(document.getElementById('token-scale-input').value) || 1.2;
+          const newTok = {
+            id: 'tok_' + Math.random().toString(36).slice(2, 9),
+            name: item.name,
+            folder: state.activeFolder,
+            img: item.img,
+            x: state.cameraTarget.x,
+            z: state.cameraTarget.z,
+            scale: scaleVal,
+            rot: 0,
+            state: 'normal',
+            anim: null,
+            animTime: 0
+          };
+          state.tokens.push(newTok);
+          state.selectedTokenId = newTok.id;
+          rebuildTokens3D();
+          request2DRender();
+          broadcastState();
+        });
+        grid.appendChild(card);
+      });
+    }
+
+    document.querySelectorAll('.folder-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.folder-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        state.activeFolder = tab.dataset.folder;
+        renderTokenLibrary();
+      });
+    });
+
+    document.getElementById('token-upload-input').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      for (const f of files) {
+        const compressed = await compressImageFile(f, 384, 0.85);
+        state.library[state.activeFolder].push({
+          id: 'lib_' + Math.random().toString(36).slice(2, 9),
+          name: f.name.replace(/\.[^/.]+$/, ''),
+          img: compressed
+        });
+      }
+      renderTokenLibrary();
+      e.target.value = '';
+    });
+
+    // Importar Mapa + Identificar Paredes Automaticamente
+    document.getElementById('map-upload-input').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const compressedMap = await compressImageFile(file, 1280, 0.84);
+      state.mapImage = compressedMap;
+      applyMapTexture();
+
+      const autoWalls = await autoDetectWallsFromMap(compressedMap);
+      state.walls = autoWalls;
+      rebuildWalls3D();
+      request2DRender();
+      broadcastState();
+      e.target.value = '';
+    });
+
+    const detectSlider = document.getElementById('detect-thresh-slider');
+    detectSlider.addEventListener('input', () => {
+      document.getElementById('detect-thresh-val').textContent = detectSlider.value;
+    });
+
+    document.getElementById('btn-redetect-walls').addEventListener('click', async () => {
+      if (!state.mapImage) return;
+      state.walls = await autoDetectWallsFromMap(state.mapImage);
+      rebuildWalls3D();
+      request2DRender();
+      broadcastState();
+    });
+
+    document.getElementById('btn-remove-map').addEventListener('click', () => {
+      state.mapImage = null;
+      applyMapTexture();
+      broadcastState();
+    });
+
+    // Ambiente & Clima
+    function applyEnvironment() {
+      const timeConfigs = {
+        dawn: { bg: 0x1e1b2e, amb: 0.65, dir: 0xfdba74, int: 0.7 },
+        day: { bg: 0x0f172a, amb: 0.82, dir: 0xfff7ed, int: 0.8 },
+        dusk: { bg: 0x1c1219, amb: 0.55, dir: 0xf97316, int: 0.75 },
+        night: { bg: 0x04060b, amb: 0.32, dir: 0x60a5fa, int: 0.45 }
+      };
+      const cfg = timeConfigs[state.timeOfDay] || timeConfigs.day;
+      scene.background.setHex(cfg.bg);
+      ambientLight.intensity = cfg.amb;
+      dirLight.color.setHex(cfg.dir);
+      dirLight.intensity = cfg.int;
+
+      if (state.weather === 'fog') {
+        scene.fog = new THREE.FogExp2(cfg.bg, 0.032);
+      } else if (state.weather === 'horror') {
+        scene.fog = new THREE.FogExp2(0x1f0505, 0.04);
+      } else {
+        scene.fog = null;
+      }
+      request2DRender();
+    }
+
+    document.querySelectorAll('[data-time]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-time]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.timeOfDay = btn.dataset.time;
+        applyEnvironment();
+        broadcastState();
+      });
+    });
+
+    document.querySelectorAll('[data-weather]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-weather]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.weather = btn.dataset.weather;
+        applyEnvironment();
+        broadcastState();
+      });
+    });
+
+    const wallHeightSlider = document.getElementById('wall-height-slider');
+    wallHeightSlider.addEventListener('input', () => {
+      state.wallHeight = parseFloat(wallHeightSlider.value);
+      document.getElementById('wall-height-val').textContent = state.wallHeight.toFixed(1) + 'm';
+    });
+
+    // Firebase UI
+    document.getElementById('btn-connect-firebase').addEventListener('click', () => {
+      const url = document.getElementById('firebase-url-input').value;
+      const key = document.getElementById('firebase-apikey-input').value;
+      const room = document.getElementById('room-id-input').value;
+      connectFirebaseRoom(url, key, room);
+    });
+
+    document.getElementById('btn-copy-player-link').addEventListener('click', () => {
+      const u = new URL(window.location.href);
+      u.searchParams.set('view', 'presentation');
+      navigator.clipboard.writeText(u.toString());
+      alert('Link de Apresentação copiado! Abra em outro navegador, TV ou celular.');
+    });
+
+    // Modo Apresentação
+    document.getElementById('btn-presentation').addEventListener('click', () => {
+      document.body.classList.add('presentation-mode');
+    });
+    document.getElementById('exit-presentation-btn').addEventListener('click', () => {
+      document.body.classList.remove('presentation-mode');
+    });
+
+    document.getElementById('btn-sync-camera').addEventListener('click', () => {
+      state.cameraTarget.x = controls.target.x;
+      state.cameraTarget.z = controls.target.z;
+      broadcastState();
+    });
+
+    document.getElementById('btn-export-png').addEventListener('click', () => {
+      const prev = state.viewMode;
+      state.viewMode = '2d';
+      render2D();
+      const link = document.createElement('a');
+      link.download = 'mesa-vtt-2d.png';
+      link.href = canvas2D.toDataURL('image/png');
+      link.click();
+      state.viewMode = prev;
+    });
+
+    document.getElementById('btn-clear-walls').addEventListener('click', () => {
+      state.walls = [];
+      state.selectedWallId = null;
+      rebuildWalls3D();
+      request2DRender();
+      broadcastState();
+    });
+
+    // =========================================================================
+    // LOOP PRINCIPAL DE RENDERIZAÇÃO E ANIMAÇÃO DOS TOKENS (IDLE POR PADRÃO)
+    // =========================================================================
+    function animate(now) {
+      requestAnimationFrame(animate);
+
+      // Processa animações temporárias acionadas pelo Mestre no Tab
+      let animActive = false;
+      for (const t of state.tokens) {
+        if (t.anim) {
+          const elapsed = (now - t.animTime) / 1000;
+          if (elapsed > 0.55) {
+            t.anim = null;
+            t._animOffset = null;
+            rebuildTokens3D();
+            request2DRender();
+          } else {
+            animActive = true;
+            const wave = Math.sin((elapsed / 0.55) * Math.PI);
+            let ox = 0, oz = 0;
+            if (t.anim === 'attack') oz = -0.65 * wave;
+            else if (t.anim === 'dodge') ox = 0.6 * wave;
+            else if (t.anim === 'damage') ox = Math.sin(elapsed * 45) * 0.18;
+
+            t._animOffset = { x: ox, z: oz };
+            const mesh = tokenMeshMap.get(t.id);
+            if (mesh) {
+              mesh.position.x = t.x + ox;
+              mesh.position.z = t.z + oz;
+            }
+          }
+        }
+      }
+
+      if (state.viewMode === '3d') {
+        controls.update();
+        renderer.render(scene, camera);
+      } else if (needs2DRender || animActive) {
+        render2D();
+        needs2DRender = false;
+      }
+    }
+
+    // =========================================================================
+    // INICIALIZAÇÃO
+    // =========================================================================
+    if (isPresentationParam) {
+      document.body.classList.add('presentation-mode');
+    }
+
+    // Insere um token inicial na mesa para teste imediato
+    state.tokens.push({
+      id: 'tok_init_1',
+      name: 'Agente',
+      folder: 'Jogadores',
+      img: state.library.Jogadores[0].img,
+      x: 0,
+      z: 0,
+      scale: 1.3,
+      rot: 0,
+      state: 'normal',
+      anim: null,
+      animTime: 0
+    });
+
+    renderTokenLibrary();
+    rebuildWalls3D();
+    rebuildProps3D();
+    rebuildTokens3D();
+    applyEnvironment();
+
+    // Restaura conexão Firebase salva anteriormente, se houver
+    const savedUrl = localStorage.getItem('euforbia_fb_url') || 'https://euforbia-mesa-default-rtdb.firebaseio.com';
+    const savedKey = localStorage.getItem('euforbia_fb_key') || '';
+    const savedRoom = localStorage.getItem('euforbia_room') || 'euforia-mesa-01';
+    document.getElementById('firebase-url-input').value = savedUrl;
+    document.getElementById('firebase-apikey-input').value = savedKey;
+    document.getElementById('room-id-input').value = savedRoom;
+    connectFirebaseRoom(savedUrl, savedKey, savedRoom);
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
